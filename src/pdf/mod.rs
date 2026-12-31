@@ -92,7 +92,7 @@ pub const PDF_FILE: &str = "chart.pdf";
 pub const MAX_BYTES: u64 = 32_000_000;
 
 /// What to ask the platform picker for. `extensions` is honoured by the desktop
-/// dialog and ignored by Android — which is exactly why [`import`] checks the
+/// and the iPhone and ignored by Android — which is exactly why [`import`] checks the
 /// bytes rather than the name.
 pub const PICK_REQUEST: PickRequest = PickRequest {
     title: "Pick a PDF",

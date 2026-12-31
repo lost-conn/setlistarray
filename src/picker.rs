@@ -2,25 +2,27 @@
 //! seam. D3 built the pick half; this file's other half, `save`, is K4's own
 //! work and is documented in full further down, under "The save half".
 //!
-//! Two platforms, two entirely different mechanisms. On the desktop `rfd`
+//! Three platforms, three entirely different mechanisms. On the desktop `rfd`
 //! (through `rinch::dialogs`, behind rinch's `file-dialogs` feature) puts up a
 //! modal dialog, blocks, and hands back a [`PathBuf`](std::path::PathBuf). On
 //! Android `rinch_android::file_picker::pick_file` fires an
 //! `ACTION_OPEN_DOCUMENT` intent at another app entirely, this process is
 //! backgrounded, and the answer arrives frames later as a `content://` URI
-//! through `drain_activity_results` on the main loop.
+//! through `drain_activity_results` on the main loop. On an iPhone `rinch::file`
+//! slides the system's own document picker over the app, and the answer arrives
+//! once the sheet has been dealt with — "The iPhone" below.
 //!
 //! ## Why a trait, when `platform.rs` is two `#[cfg]` functions
 //!
 //! [`crate::platform`] is the precedent for a platform seam here and this file
 //! keeps its shape — a plain [`pick`] function at the top, `#[cfg]` picking one
-//! of two implementations underneath, and nothing above this module knowing
+//! of the implementations underneath, and nothing above this module knowing
 //! which platform it is on. What it adds is a trait, for one reason:
 //! `safe_area()` *returns a number* and a test can simply call it, whereas a
 //! picker *does something* — it opens a dialog, or hands control to another
 //! app — and a test can do neither. So the seam has to be substitutable, which
-//! means a trait and a third implementation ([`test_support::Canned`]) that
-//! answers without a dialog. The two real ones are still chosen by `#[cfg]`,
+//! means a trait and one more implementation ([`test_support::Canned`]) that
+//! answers without a dialog. The real ones are still chosen by `#[cfg]`,
 //! exactly as `safe_area` is.
 //!
 //! ## Why the answer comes back through a callback
@@ -33,7 +35,7 @@
 //!
 //! The desktop *could* return one, and an API that did would be nicer to read
 //! and impossible to implement twice. So the callback is the shape, and the
-//! desktop calls it before [`pick`] returns while Android calls it much later.
+//! desktop calls it before [`pick`] returns while the phones call it much later.
 //! **A caller has to be correct under both**, which in practice means: assume
 //! nothing about what is still on screen. The one thing that makes that safe
 //! is that a Rinch `Signal` whose owning scope has been disposed — the user
@@ -47,7 +49,7 @@
 //! thing `rinch-android` offers is `read_content_uri`, which reads the whole
 //! thing into a `Vec<u8>` through the Java `ContentResolver`. A seam whose
 //! currency were paths would have nothing to put in one on a phone. So the
-//! intersection of the two platforms is *bytes plus a name*, and that is what
+//! intersection of the platforms is *bytes plus a name*, and that is what
 //! [`PickedFile`] carries.
 //!
 //! ## Three things the Android side cannot do, found by reading it
@@ -73,6 +75,22 @@
 //! `rinch-android` does not have. All this app is given is the URI, so
 //! [`name_from_content_uri`] recovers a name from it where the provider
 //! happened to put one there and gives up honestly where it did not.
+//!
+//! ## The iPhone
+//!
+//! It answers late, as Android does, and otherwise has the better half of both.
+//! The document picker is `UIDocumentPickerViewController`, and it can do all
+//! three of the things listed above: it greys out files of the wrong type, and
+//! what it hands back is a copy in this app's own temporary folder, which has a
+//! real name and a size that can be asked for before a byte of it is read. So
+//! [`received`] refuses an oversized file exactly where the desktop does.
+//!
+//! The copy is deleted with the last handle on it, which is one more reason the
+//! currency here is bytes: a path would be to a file that is about to go.
+//!
+//! The filter is still not to be trusted. A type on iOS is a claim made by the
+//! extension, so a renamed photograph gets through it, and `crate::pdf` and
+//! `crate::import` go on looking at the bytes.
 //!
 //! ## The desktop dialog does not live on the desktop's display
 //!
@@ -160,15 +178,15 @@ pub struct PickRequest {
     pub title: &'static str,
     /// What to call the file type in the desktop dialog's filter row.
     pub kind: &'static str,
-    /// Extensions the desktop dialog filters to. **Ignored on Android** — see
-    /// the module header.
+    /// Extensions the desktop and the iPhone filter to. **Ignored on Android**
+    /// — see the module header.
     pub extensions: &'static [&'static str],
     /// The most this app will read. See the module header for why the phone's
     /// peak is three times this.
     pub max_bytes: u64,
 }
 
-/// A file the user chose, in the only form both platforms can supply it.
+/// A file the user chose, in the only form every platform can supply it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickedFile {
     /// What to call it, if anything could be recovered. `None` on Android
@@ -230,12 +248,12 @@ pub enum Saved {
 /// arrives through a callback rather than a return value.
 pub trait FilePicker {
     /// Ask for a file. `done` runs exactly once — before this returns on the
-    /// desktop, some frames later on Android.
+    /// desktop, some frames later on a phone.
     fn pick(&self, request: PickRequest, done: Box<dyn FnOnce(Picked)>);
 
     /// Ask to save `bytes` somewhere. Same timing rule as `pick`: `done` runs
-    /// exactly once, synchronously on the desktop and frames later on
-    /// Android.
+    /// exactly once, synchronously on the desktop and frames later on a
+    /// phone.
     fn save(&self, request: SaveRequest, bytes: Vec<u8>, done: Box<dyn FnOnce(Saved)>);
 }
 
@@ -271,9 +289,9 @@ fn platform_picker() -> impl FilePicker {
     IosPicker
 }
 
-/// The sentence a file too large to hold gets. Both implementations refuse at
-/// different moments — the desktop from the file's metadata, Android only once
-/// the bytes are already in hand — but they refuse with the same words, because
+/// The sentence a file too large to hold gets. The implementations refuse at
+/// different moments — the desktop and the iPhone from the file's size, Android
+/// only once the bytes are already in hand — but they refuse with the same words, because
 /// what the user did wrong is the same either way.
 ///
 /// `pub(crate)` since the share target (`crate::share`), which is a third
@@ -451,22 +469,88 @@ fn write_to_disk(path: &std::path::Path, bytes: &[u8]) -> Saved {
     }
 }
 
-// ── iOS: not yet ────────────────────────────────────────────────────────────
+// ── iOS: the system's own sheet, over this app ──────────────────────────────
 
-/// Says so. The document picker (`UIDocumentPickerViewController`) is the thing
-/// to put here, and until it is, a button that explains itself beats one that
-/// looks like a cancelled dialog.
+/// `UIDocumentPickerViewController`, through `rinch::file`.
 #[cfg(target_os = "ios")]
 pub struct IosPicker;
 
 #[cfg(target_os = "ios")]
 impl FilePicker for IosPicker {
-    fn pick(&self, _request: PickRequest, done: Box<dyn FnOnce(Picked)>) {
-        done(Picked::Failed("Opening files is not supported on iPhone yet.".into()));
+    fn pick(&self, request: PickRequest, done: Box<dyn FnOnce(Picked)>) {
+        // Asked for here, in the tap, and only awaited in the task: the sheet
+        // starts up when `try_pick` is called rather than when it is polled.
+        let answer = rinch::file::FilePicker::new()
+            .add_filter(request.kind, request.extensions)
+            .try_pick();
+        deliver(async move { received(answer.await, request.max_bytes).await }, done);
     }
 
-    fn save(&self, _request: SaveRequest, _bytes: Vec<u8>, done: Box<dyn FnOnce(Saved)>) {
-        done(Saved::Failed("Saving files is not supported on iPhone yet.".into()));
+    fn save(&self, request: SaveRequest, bytes: Vec<u8>, done: Box<dyn FnOnce(Saved)>) {
+        // The name is the whole request. A save on iOS is an export of a file
+        // that already exists, so there is no type to choose and no title.
+        // Unowned for the reason `deliver` is, since it spawns a task as well.
+        rinch::unowned(|| {
+            rinch::file::save_bytes(request.file_name, bytes, move |answer| {
+                done(match answer {
+                    rinch::file::FileAnswer::Chosen(()) => Saved::Done,
+                    rinch::file::FileAnswer::Cancelled => Saved::Cancelled,
+                    rinch::file::FileAnswer::Failed(e) => Saved::Failed(format!("{e}")),
+                });
+            });
+        });
+    }
+}
+
+/// Wait for `answer` and hand it to `done`, whatever has become of the screen
+/// that asked.
+///
+/// The `unowned` is the whole function. A rinch task belongs to whoever was
+/// running when it was spawned and is dropped when they unmount, and a click
+/// handler runs as the piece of the tree that made it. "Pick a PDF" is a row
+/// inside the `if adding.get()` that its own handler closes on the way to
+/// calling [`pick`], so the row was gone before the sheet was up, and took the
+/// task with it: on the simulator a PDF could be chosen, the sheet went away,
+/// and nothing at all happened. [`FilePicker`] promises that `done` runs exactly
+/// once, and a picker that forgets the question when a row folds up does not
+/// keep that. What it costs is nothing lasting, as the task ends with the sheet.
+#[cfg(any(target_os = "ios", all(test, not(target_os = "android"))))]
+fn deliver<T: 'static>(answer: impl Future<Output = T> + 'static, done: Box<dyn FnOnce(T)>) {
+    rinch::unowned(|| rinch::task::spawn_local(async move { done(answer.await) }));
+}
+
+/// What the document picker answered, read and in this module's words.
+///
+/// The size comes first and the read second, as in `read_from_disk`, and here
+/// the order is worth more: iOS kills a process that asks for too much memory
+/// without telling it, so a film somebody tapped by mistake has to be turned
+/// away while it is still a number.
+///
+/// Compiled for the tests too, since every decision the iPhone's half makes is
+/// in here and none of it needs an iPhone.
+#[cfg(any(target_os = "ios", all(test, not(target_os = "android"))))]
+async fn received(
+    answer: rinch::file::FileAnswer<Vec<rinch::file::LocalFile>>,
+    max_bytes: u64,
+) -> Picked {
+    let files = match answer {
+        rinch::file::FileAnswer::Chosen(files) => files,
+        rinch::file::FileAnswer::Cancelled => return Picked::Cancelled,
+        rinch::file::FileAnswer::Failed(e) => return Picked::Failed(format!("{e}")),
+    };
+    // One file was asked for. None at all is nothing chosen, and a cancel.
+    let Some(file) = files.into_iter().next() else {
+        return Picked::Cancelled;
+    };
+    if file.size() > max_bytes {
+        return Picked::Failed(too_large(file.size(), max_bytes));
+    }
+    match file.bytes().await {
+        Ok(bytes) => Picked::Chose(PickedFile {
+            name: Some(file.name().to_string()).filter(|n| !n.is_empty()),
+            bytes,
+        }),
+        Err(e) => Picked::Failed(format!("{e}")),
     }
 }
 
@@ -896,6 +980,129 @@ mod tests {
             None,
             "and unset means the dialog goes up, which is the shipped behaviour"
         );
+    }
+
+    // ── the iPhone half, without an iPhone ──────────────────────────────────
+
+    /// A file that knows its size and counts how often it is read, which is the
+    /// only way to tell "refused by its size" from "read, and then refused".
+    #[cfg(not(target_os = "android"))]
+    struct Watched {
+        reads: std::rc::Rc<std::cell::Cell<usize>>,
+        bytes: Option<&'static [u8]>,
+    }
+
+    #[cfg(not(target_os = "android"))]
+    impl rinch::file::FileSource for Watched {
+        fn read(&self) -> rinch::file::ReadFuture {
+            self.reads.set(self.reads.get() + 1);
+            let answer = self
+                .bytes
+                .map(<[u8]>::to_vec)
+                .ok_or_else(|| std::io::Error::other("the provider hung up"));
+            Box::pin(std::future::ready(answer))
+        }
+    }
+
+    /// `received`, for a chosen file of `size` whose read gives `bytes`, and
+    /// how many times it was read on the way.
+    #[cfg(not(target_os = "android"))]
+    fn receive(size: u64, bytes: Option<&'static [u8]>) -> (Picked, usize) {
+        let reads = std::rc::Rc::new(std::cell::Cell::new(0));
+        let source = Watched { reads: std::rc::Rc::clone(&reads), bytes };
+        let file = rinch::file::LocalFile::from_source(
+            "Carolina in my Mínd.pdf",
+            size,
+            None,
+            std::rc::Rc::new(source),
+        );
+        let answer = rinch::file::FileAnswer::Chosen(vec![file]);
+        (ready(received(answer, REQUEST.max_bytes)), reads.get())
+    }
+
+    /// The value of a future with nothing in it to wait for.
+    #[cfg(not(target_os = "android"))]
+    fn ready<T>(future: impl Future<Output = T>) -> T {
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        match std::pin::pin!(future).poll(&mut context) {
+            std::task::Poll::Ready(value) => value,
+            std::task::Poll::Pending => panic!("nothing here waits"),
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn a_file_the_iphone_hands_over_keeps_its_name_and_its_bytes() {
+        assert_eq!(
+            receive(8, Some(b"%PDF-1.4")),
+            (
+                Picked::Chose(PickedFile {
+                    name: Some("Carolina in my Mínd.pdf".to_string()),
+                    bytes: b"%PDF-1.4".to_vec(),
+                }),
+                1
+            )
+        );
+        assert!(
+            matches!(receive(REQUEST.max_bytes, Some(b"x")).0, Picked::Chose(_)),
+            "and a file exactly at the ceiling is not over it"
+        );
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn an_oversized_file_on_the_iphone_is_refused_before_it_is_read() {
+        let size = REQUEST.max_bytes + 1;
+        assert_eq!(
+            receive(size, Some(b"never")),
+            (Picked::Failed(too_large(size, REQUEST.max_bytes)), 0)
+        );
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn a_closed_sheet_is_a_cancel_and_anything_that_broke_says_why() {
+        use rinch::file::FileAnswer;
+        assert_eq!(ready(received(FileAnswer::Cancelled, 1)), Picked::Cancelled);
+        assert_eq!(
+            ready(received(FileAnswer::Chosen(Vec::new()), 1)),
+            Picked::Cancelled
+        );
+        let broke = FileAnswer::Failed(std::io::Error::other("another file dialog is open"));
+        assert_eq!(
+            ready(received(broke, 1)),
+            Picked::Failed("another file dialog is open".to_string())
+        );
+        assert_eq!(
+            receive(8, None).0,
+            Picked::Failed("the provider hung up".to_string())
+        );
+    }
+
+    /// The first thing that went wrong on a simulator, on a laptop: the row that
+    /// opens the picker closes the chooser it is in, and the answer still has to
+    /// arrive. A `Scope` stands in for the row, disposed while the sheet would
+    /// have been up.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_answer_arrives_though_the_row_that_asked_has_gone() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let recorder = std::rc::Rc::clone(&seen);
+        // A queue of this test's own, so that the drain below is of its task and
+        // not of whatever the other tests have waiting.
+        rinch::core::mark_host_thread();
+        let row = rinch::Scope::new();
+        row.run(|| {
+            deliver(
+                std::future::ready(Picked::Cancelled),
+                Box::new(move |answer| recorder.borrow_mut().push(answer)),
+            );
+        });
+        drop(row);
+        assert!(seen.borrow().is_empty(), "not before the asking has returned");
+
+        rinch::core::drain_main_callbacks();
+        assert_eq!(*seen.borrow(), vec![Picked::Cancelled]);
     }
 
     // ── the desktop save half, without a dialog ─────────────────────────────
