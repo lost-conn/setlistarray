@@ -225,11 +225,10 @@ impl CaptureMode {
 
 /// The ceilings a capture will not go past.
 ///
-/// Two of the numbers that matter are **not** here because `rinch-http` does
-/// not expose them — the 30s/60s timeouts and the 10 MiB hard body ceiling are
-/// fixed inside that crate. [`Limits::max_page_bytes`] can only tighten the
-/// second, and does so after the bytes are already in memory. See
-/// [`fetch`] for the full list of what is inherited.
+/// Two of the numbers that matter are **not** here: the 60s a single request
+/// may take and the 10 MiB no response may pass, whatever it is, are constants
+/// in [`fetch`], which hands them to `rinch-http`. [`Limits::max_page_bytes`]
+/// tightens the second, once the bytes are in memory.
 #[derive(Debug, Clone)]
 pub struct Limits {
     /// Refuse an HTML document larger than this. 4 MiB is roughly ten times

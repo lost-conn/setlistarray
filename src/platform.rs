@@ -102,9 +102,22 @@ pub fn safe_area() -> SafeArea {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn safe_area() -> SafeArea {
     SafeArea::PHONE_STANDIN
+}
+
+/// iOS: what rinch reads off the window, already in CSS pixels. Reactive, so
+/// [`on_change`] re-runs when a rotation moves it.
+#[cfg(target_os = "ios")]
+pub fn safe_area() -> SafeArea {
+    let insets = rinch::prelude::safe_area_insets();
+    SafeArea {
+        top: insets.top as f32,
+        right: insets.right as f32,
+        bottom: insets.bottom as f32,
+        left: insets.left as f32,
+    }
 }
 
 /// The width of the window the app is really drawing into, in CSS pixels.
@@ -184,9 +197,19 @@ pub fn viewport_width() -> f32 {
 /// It matters that this stays exactly 393: `scripts/screenshot.sh` measures a
 /// desktop window against `scripts/screenshot-baseline.json`, and several of
 /// those checks count absolute pixels that were recorded at 393.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn viewport_width() -> f32 {
     crate::WIDTH as f32
+}
+
+/// iOS: the window's own width, which is the screen's. The wireframe's number
+/// stands in until there is a window.
+#[cfg(target_os = "ios")]
+pub fn viewport_width() -> f32 {
+    match rinch::prelude::window_size().0 {
+        width if width > 0.0 => width as f32,
+        _ => crate::WIDTH as f32,
+    }
 }
 
 /// How much of the bottom edge the soft keyboard is covering right now, in
@@ -375,9 +398,18 @@ pub fn night_mode() -> Option<bool> {
     rinch_android::display::night_mode()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn night_mode() -> Option<bool> {
     None
+}
+
+/// iOS: the scheme rinch follows, which is the system's, since this app never
+/// overrides it. Through `color_scheme` rather than `system_color_scheme`,
+/// which answers the same question without being reactive: the effect in
+/// `crate::app` would read it once and never hear of a change.
+#[cfg(target_os = "ios")]
+pub fn night_mode() -> Option<bool> {
+    Some(rinch::color_scheme().is_dark())
 }
 
 /// The dominant colour of the user's wallpaper — the seed Material You builds

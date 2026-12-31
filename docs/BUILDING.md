@@ -21,7 +21,9 @@ the system for other tools that want them; the app no longer needs it.
 The library lives in `$XDG_DATA_HOME/setlistarray` (`~/.local/share/setlistarray`):
 a rhypedb database in `db/`, and one directory per attachment under
 `attachments/`. A first run opens an empty book; `--seed` fills it with the demo
-content, and only ever into a library that has nothing in it.
+content, and only ever into a library that has nothing in it. On a Mac and an iPhone
+the place is `~/Library/Application Support/setlistarray`, unless
+`XDG_DATA_HOME` says otherwise.
 
 Requires stable Rust (`rust-toolchain.toml` pins it, along with the two Android
 targets). Rinch's docs ask for nightly; current main does not need it.
@@ -32,28 +34,41 @@ Package names are `mold` and `clang` on Debian/Ubuntu, Fedora and Arch alike. To
 build without them, delete `.cargo/config.toml` — it only overrides the host
 triple, so the Android build goes through the NDK's linker either way.
 
-**This will not build from a fresh clone on its own.** Both frameworks are
-local path dependencies, so `Cargo.toml` expects three checkouts side by side:
+**This will not build from a fresh clone on its own.** rhypedb is a local path
+dependency, so `Cargo.toml` expects it checked out beside this:
 
 ```
 projects/personal/
 ├── setlistarray/     ← this
-├── rinch-fixes/      ← github.com/joeleaver/rinch, branch carrying #245, #246, #266, #267, #270, #274, #281, #286, #292, #298, #317, #342, #344, #353, #402, #417
 └── rhypedb-main/     ← github.com/joeleaver/rhypedb, main
 ```
 
-Both pins are deliberate and temporary — see "The Rinch contributions" in
-[RINCH.md](RINCH.md), and card A1. When those PRs land, `rinch` goes back to a
-git revision; rhypedb stays a path dep while this app is its early in-process
-consumer.
-
-**The pin is deliberately not on `main`.** See "The viewport scale fault" in
-[RINCH.md](RINCH.md).
+rinch is a pinned git revision, which cargo fetches by itself: of our fork,
+`lost-conn/rinch`, while its iPhone and Mac work is on its way upstream. The
+comment above the pin in `Cargo.toml` has the why, and how to build against a
+checkout of it instead. An APK still wants that checkout for its Java, below.
 
 The handoff targets Android, and Rinch has an Android backend, so the app runs
 on both — it has been on a phone since. On the desktop it runs in a 393×852
 phone-shaped window;
 nothing in the UI code assumes either platform. See [ANDROID.md](ANDROID.md).
+
+## iPhone
+
+On a Mac with Xcode, in the simulator:
+
+```bash
+rustup target add aarch64-apple-ios-sim   # x86_64-apple-ios on an Intel Mac
+ios/run-sim.sh                            # build, install and launch on the booted simulator
+SEED=1 ios/run-sim.sh                     # ...with the demo library, if it is empty
+DEVICE=<udid> ios/run-sim.sh              # ...on that one, booted first if need be
+BUNDLE_ONLY=1 ios/run-sim.sh              # just the .app
+```
+
+An iPhone app is a folder: the script puts the binary beside `ios/Info.plist`,
+signs it ad hoc and hands it to `simctl`. A real phone refuses that signature,
+and nothing here makes one it would take yet. Nor can the iPhone app open or
+save a file yet, so there is no importing a chart and no backup on it.
 
 ## Android
 

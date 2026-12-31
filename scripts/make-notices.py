@@ -85,6 +85,22 @@ def build_graph(target: str) -> set[tuple[str, str]]:
     return graph
 
 
+def mit_notice(package: dict) -> str | None:
+    """A crate's own MIT text, where MIT is one of the licenses it offers.
+
+    For the crates cargo-about leaves out though they have a `license` key. It
+    works features out for itself, and on 2026-12-31 it lost `postcard`, `cobs`
+    and `termcolor`, all three of them in the Android build by way of Vello and
+    naga. Only this one easy case is filled in here — a plain choice that names
+    MIT, with the text in the file everyone puts it in — because which license
+    to take is otherwise a decision, and the caller stops for those."""
+    offered = (package["license"] or "").replace("/", " OR ").split(" OR ")
+    text = Path(package["manifest_path"]).parent / "LICENSE-MIT"
+    if "MIT" in (o.strip() for o in offered) and text.is_file():
+        return clean(text.read_text())
+    return None
+
+
 def locked_packages() -> list[str]:
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
     return sorted(f'{p["name"]} {p["version"]}' for p in lock["package"])
@@ -152,7 +168,24 @@ def main() -> None:
             )
             group["crates"].add(f'{crate["name"]} {crate["version"]}')
 
+    packages = {
+        (p["name"], p["version"]): p
+        for p in json.loads(
+            run("cargo", "metadata", "--format-version", "1", "--features", ANDROID_FEATURES)
+        )["packages"]
+    }
     for target in targets:
+        for name, version in sorted(build_graph(target) - attributed):
+            text = mit_notice(packages[name, version])
+            if text is None:
+                continue
+            group = groups.setdefault(
+                " ".join(text.split()),
+                {"license": "MIT License", "spdx": "MIT", "text": text, "crates": set()},
+            )
+            group["crates"].add(f"{name} {version}")
+            attributed.add((name, version))
+            print(f"{name} {version}: left out by cargo-about, MIT text taken from the crate")
         missing = sorted(build_graph(target) - attributed)
         if missing:
             sys.exit(

@@ -359,8 +359,8 @@ small upstream fixes and worth reporting.
 
 | Gap | Effect here |
 | --- | --- |
-| **Timeouts are fixed** at 30s connect / 60s overall, built inside the crate with nothing exposed to override them | Fine for one page. But the timeout is *per request*, so a page with 24 images gets 24 independent 60s budgets. `Limits::deadline` (90s) is ours, checked between image fetches, and turns a slow CDN into a partial capture instead of a twenty-minute hang. Measured: one sheet-music page spent 21–29s on images alone. |
-| **10 MiB hard body ceiling**, from ureq's `read_to_vec` | `Limits::max_page_bytes` (4 MiB) can only tighten it, and only *after* the bytes are in memory. There is no way to abort a download part-way through this API. |
+| **Timeouts are per request**: 60s overall, which `fetch.rs` asks for (until card P1 it was fixed inside the crate) | Fine for one page. But the timeout is *per request*, so a page with 24 images gets 24 independent 60s budgets. `Limits::deadline` (90s) is ours, checked between image fetches, and turns a slow CDN into a partial capture instead of a twenty-minute hang. Measured: one sheet-music page spent 21–29s on images alone. |
+| **10 MiB hard body ceiling**, which `fetch.rs` asks for (until card P1 it was ureq's `read_to_vec`, unasked) | Reading stops there. `Limits::max_page_bytes` (4 MiB) tightens it, *after* the bytes are in memory. |
 | **The final URL after redirects is not reported.** `Response` has status, headers and body; ureq followed the redirects and did not say where it ended up | Relative asset URLs resolve against `<base href>` if present and the *requested* URL otherwise, which is wrong for a page that redirects across hosts. It bit during the spike in a more embarrassing way than missing images: a songsterr URL redirected to a completely different song, and nothing in the response said so. A `Response::url` field would fix it. |
 
 `HttpError::Body` also covers two unrelated things — the size ceiling and a

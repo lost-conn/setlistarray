@@ -31,17 +31,26 @@ pub const SCHEMA: &str = include_str!("schema.rhype");
 #[derive(Clone, Debug)]
 pub struct DataDir(PathBuf);
 
+/// Where an app's data goes, under the home directory.
+const HOME_DATA: &str = if cfg!(target_vendor = "apple") {
+    "Library/Application Support"
+} else {
+    ".local/share"
+};
+
 impl DataDir {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self(root.into())
     }
 
     /// The desktop default: `$XDG_DATA_HOME/setlistarray`, or
-    /// `~/.local/share/setlistarray`.
+    /// `~/.local/share/setlistarray` — `~/Library/Application Support` on a Mac
+    /// and an iPhone, where the first is the convention and on the second is
+    /// the one place in the app's container both writable and backed up.
     pub fn desktop_default() -> Self {
         let base = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(HOME_DATA)))
             .unwrap_or_else(|| PathBuf::from("."));
         Self(base.join("setlistarray"))
     }

@@ -12,24 +12,35 @@
 //!
 //! ## What rinch-http does not give us
 //!
-//! Three limits are inherited rather than chosen, and each is written up in
-//! `docs/CAPTURE.md`:
-//!
-//! * **Timeouts are fixed** at 30s connect / 60s overall. `Config` is built
-//!   inside `rinch-http` and nothing is exposed to override it.
-//! * **The body ceiling is 10 MiB**, from ureq's `read_to_vec`. A larger page
-//!   surfaces as `HttpError::Body`, not as a truncated capture. Our own
-//!   [`Limits`](super::Limits) can only be *stricter* than that, and is
-//!   applied after the bytes are already in memory — there is no way to abort
-//!   a download part-way through this API.
 //! * **The final URL after redirects is not reported.** `Response` carries the
 //!   status, the headers and the body; ureq followed the redirects and did not
 //!   say where it ended up. Relative asset URLs are therefore resolved against
 //!   `<base href>` if the page has one and against the *requested* URL if not,
 //!   which is wrong for a page that redirects across hosts. See
 //!   `super::assets::base_url`.
+//!
+//! ## What it stopped giving us
+//!
+//! A ceiling. rinch-http used to refuse any body past 10 MiB and any request
+//! past 60 seconds, inside itself, with nothing exposed to change either, and
+//! this file leaned on both without having asked for them. The rinch of card P1
+//! made them the caller's to set and made the default *no limit at all* — right
+//! for a library, and for us it would have been a pasted URL that can fill a
+//! phone's memory, with nothing failing to say so. So [`MAX_BODY_BYTES`] and
+//! [`REQUEST_TIMEOUT`] ask for the same two numbers out loud, and a test holds
+//! the first against a real socket.
 
 use super::{Failure, Limits};
+
+/// The most any one response may be. Reading stops there, so nothing past it
+/// is ever in memory. The per-kind ceilings in [`Limits`] are stricter and are
+/// checked on what arrived.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_BODY_BYTES: u64 = 10 * 1024 * 1024;
+
+/// The most any one request may take, from the name lookup to the last byte.
+#[cfg(not(target_arch = "wasm32"))]
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// What came back. Deliberately not `rinch_http::Response`: the rest of the
 /// module should not be able to see a header it might be tempted to trust.
@@ -91,6 +102,8 @@ impl Fetcher for HttpFetcher {
         // is nothing.
         let request = rinch_http::Request::get(url)
             .credentials(rinch_http::Credentials::Omit)
+            .max_response_bytes(MAX_BODY_BYTES)
+            .timeout(REQUEST_TIMEOUT)
             .header("User-Agent", &self.user_agent)
             .header("Accept", "text/html,application/xhtml+xml,image/*;q=0.8,*/*;q=0.5")
             .header("Accept-Language", "en")
@@ -102,13 +115,16 @@ impl Fetcher for HttpFetcher {
 
         let response = rinch_http::fetch_blocking(request).map_err(|e| match e {
             rinch_http::HttpError::InvalidRequest(m) => Failure::NotAUrl(m),
-            rinch_http::HttpError::Network(m) => Failure::Unreachable(m),
-            // `Body` covers two unrelated things — the 10 MiB ceiling and a
-            // read that ran past the 60s global timeout — and they are
-            // different sentences on E4's screen. The string is all
-            // rinch-http gives us to tell them apart.
-            rinch_http::HttpError::Body(m) if m.contains("timeout") => Failure::Unreachable(m),
-            rinch_http::HttpError::Body(m) => Failure::TooLarge(m),
+            // `Body` is a body that stopped arriving, which to the reader is
+            // the same thing as a site that never answered.
+            rinch_http::HttpError::Network(m) | rinch_http::HttpError::Body(m) => {
+                Failure::Unreachable(m)
+            }
+            rinch_http::HttpError::TooLarge => Failure::TooLarge(format!(
+                "it is more than {} MB",
+                MAX_BODY_BYTES / (1024 * 1024)
+            )),
+            e => Failure::Unreachable(e.to_string()),
         })?;
 
         Ok(Fetched {
@@ -180,5 +196,34 @@ pub mod test_support {
                 .cloned()
                 .ok_or_else(|| Failure::Unreachable(format!("nothing canned at {url}")))
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// The one test here that opens a socket, to this machine and nowhere else.
+    /// A ceiling that lives in another crate's builder can only be proved by
+    /// something trying to go past it: the last time it moved, everything still
+    /// compiled and every canned test still passed.
+    #[test]
+    fn a_body_past_the_ceiling_is_refused_and_not_read_to_its_end() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let url = format!("http://{}/", server.local_addr().expect("its address"));
+        let sent = std::thread::spawn(move || {
+            let (mut to, _) = server.accept().expect("the fetcher connects");
+            let _ = to.read(&mut [0u8; 4096]);
+            // No Content-Length, so nothing says up front how long this is.
+            let _ = to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n");
+            let piece = vec![b'x'; 1024 * 1024];
+            (0..64).take_while(|_| to.write_all(&piece).is_ok()).count()
+        });
+
+        let got = HttpFetcher::new(&Limits::default()).get(&url);
+        assert!(matches!(got, Err(Failure::TooLarge(_))), "{:?}", got.map(|f| f.body.len()));
+        let sent = sent.join().expect("the server ran");
+        assert!(sent < 64, "all {sent} MiB were taken before it was refused");
     }
 }
