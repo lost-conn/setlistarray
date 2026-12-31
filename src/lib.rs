@@ -1506,7 +1506,8 @@ mod tests {
     /// built on `tokio`, and `tokio` names `mio` and `socket2` to wait on its
     /// one local socket. `cargo tree -i mio` with each `--target` shows it in
     /// the Linux build alone — nothing on Android, iOS or a Mac compiles any
-    /// of the three. The owner allowed it on 2026-12-31, knowing that.
+    /// of the three. The owner allowed `mio` on 2026-12-31, told it came in
+    /// through `tokio`; `socket2` is the same chain, one crate further along.
     ///
     /// Apart from `ALLOWED_NETWORK_CRATES`, so that list goes on being
     /// `ureq`'s closure and nothing else.

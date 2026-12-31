@@ -1,0 +1,93 @@
+# Does a pull request still build where its author was not looking?
+#
+# Card P1 is why. It moved the rinch pin on a Mac, which can compile the app
+# for a Mac and an iPhone and for neither of the two platforms it already
+# shipped on. Until this file the first thing to compile a change for Android
+# was the Play release itself, and `play.yml` signs with the real upload key
+# even when it is asked to build and stop, which is a lot to hand a question
+# as small as "does this compile".
+#
+# So: the tests on Linux, and a compile for the phone. No secrets, no
+# environment, nothing uploaded.
+name: Check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, android]
+    name: ${{ matrix.platform }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out SetListArray
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: setlistarray
+
+      - name: Read the sibling pins
+        run: grep -E '^[A-Z_]+=' setlistarray/.github/siblings.env >> "$GITHUB_ENV"
+
+      - name: Check out rhypedb
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.RHYPEDB_REPO }}
+          ref: ${{ env.RHYPEDB_REV }}
+          path: rhypedb-main
+
+      - name: Rust, as rust-toolchain.toml asks
+        working-directory: setlistarray
+        run: rustup toolchain install
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: setlistarray
+          shared-key: check-${{ matrix.platform }}
+
+      # mold and clang are `.cargo/config.toml`'s linker; the rest is what
+      # rinch's desktop shell links against.
+      - name: The desktop's libraries
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mold clang pkg-config libgtk-3-dev libxdo-dev libxkbcommon-dev libwayland-dev libfontconfig1-dev
+
+      - name: Test
+        if: matrix.platform == 'linux'
+        working-directory: setlistarray
+        run: cargo test --locked
+
+      - name: cargo-ndk
+        if: matrix.platform == 'android'
+        uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
+        with:
+          tool: cargo-ndk@4.1.2
+
+      - name: NDK r27c
+        if: matrix.platform == 'android'
+        id: ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      # The feature is `build-apk.sh`'s default, so this is the APK's own Rust.
+      - name: Compile for the phone
+        if: matrix.platform == 'android'
+        working-directory: setlistarray
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: cargo ndk -t arm64-v8a build --locked --lib --features rinch/android-gpu
