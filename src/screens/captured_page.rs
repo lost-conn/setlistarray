@@ -215,7 +215,7 @@ pub fn CapturedPageView(
     base_px: Option<f32>,
     column_px: Option<u32>,
     budget: Option<usize>,
-    style: Option<String>,
+    outer_style: Option<String>,
 ) -> NodeHandle {
     let attachments = use_store::<AttachmentsStore>();
     let songs = use_store::<SongsStore>();
@@ -252,7 +252,7 @@ pub fn CapturedPageView(
 
     let outer = format!(
         "display: flex; flex-direction: column; min-width: 0; {}",
-        style.unwrap_or_default()
+        outer_style.unwrap_or_default()
     );
     // The type size lives on the host and everything under it is relative to
     // this one number. `min-width: 0` is what lets a `<pre>` wider than the

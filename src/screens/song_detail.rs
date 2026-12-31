@@ -281,7 +281,7 @@ pub fn SongDetail(id: Option<SongId>) -> NodeHandle {
                                                 base_px: {CARD_BASE_PX},
                                                 column_px: {card_page_width(viewport())},
                                                 budget: {crate::capture::render::CARD_ELEMENTS},
-                                                style: {format!(
+                                                outer_style: {format!(
                                                     "max-height: {CARD_PREVIEW_HEIGHT}px; overflow: hidden;"
                                                 )},
                                             }
@@ -352,7 +352,7 @@ pub fn SongDetail(id: Option<SongId>) -> NodeHandle {
                                         base_px: {CARD_BASE_PX},
                                         column_px: {row_page_width(viewport())},
                                         budget: {crate::capture::render::CARD_ELEMENTS},
-                                        style: {format!(
+                                        outer_style: {format!(
                                             "max-height: {CARD_PREVIEW_HEIGHT}px; overflow: hidden; \
                                              padding-bottom: 10px;"
                                         )},

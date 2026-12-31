@@ -132,9 +132,14 @@ fn platform_lock() -> impl ScreenLock {
     AndroidLock
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 fn platform_lock() -> impl ScreenLock {
     DesktopLock
+}
+
+#[cfg(target_vendor = "apple")]
+fn platform_lock() -> impl ScreenLock {
+    AppleLock
 }
 
 /// Whether the screen should be held awake, given where the app is and what
@@ -222,10 +227,10 @@ impl ScreenLock for AndroidLock {
 /// held here, behind the trait, so that the contract the rest of the app codes
 /// against ("write the current answer, every time") survives a platform that
 /// cannot honour it directly.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 pub struct DesktopLock;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 impl ScreenLock for DesktopLock {
     fn set_keep_awake(&self, on: bool) {
         // A `Mutex` rather than a `Cell`, for a value only the frame thread
@@ -269,7 +274,7 @@ impl ScreenLock for DesktopLock {
 /// the moment the app starts is a machine with no session bus, and asking it
 /// again on every route change would be a socket connection attempt per screen
 /// for an answer that is not going to change.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 fn session_bus() -> Option<&'static zbus::blocking::Connection> {
     static BUS: std::sync::OnceLock<Option<zbus::blocking::Connection>> =
         std::sync::OnceLock::new();
@@ -288,7 +293,7 @@ fn session_bus() -> Option<&'static zbus::blocking::Connection> {
 
 /// Ask the screensaver to stay out of the way. `None` if there was nobody to
 /// ask or they refused.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 fn inhibit() -> Option<u32> {
     let bus = session_bus()?;
     // The two strings are shown to the user by some desktops' "what is stopping
@@ -311,7 +316,7 @@ fn inhibit() -> Option<u32> {
 }
 
 /// Give the cookie back.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 fn uninhibit(cookie: u32) {
     let Some(bus) = session_bus() else { return };
     if let Err(e) = bus.call_method(
@@ -324,6 +329,67 @@ fn uninhibit(cookie: u32) {
         // Worth a line, and nothing more. The connection outliving a lost
         // cookie is the bad case, and it ends when the process does.
         eprintln!("setlistarray: the screensaver inhibit was not released ({e})");
+    }
+}
+
+// ── Apple: a flag on the phone, an activity on the Mac ──────────────────────
+
+/// `idleTimerDisabled` on iOS, `NSProcessInfo`'s activity on macOS.
+///
+/// The two are the same split as Android and the Linux desktop above. The
+/// phone's is one idempotent property, dropped by the system when the app
+/// leaves the front, and needs nothing remembered. The Mac's hands back a token
+/// that has to be given to `endActivity`, so it is kept, and a process that
+/// dies holding one releases it.
+#[cfg(target_vendor = "apple")]
+pub struct AppleLock;
+
+#[cfg(target_os = "ios")]
+impl ScreenLock for AppleLock {
+    fn set_keep_awake(&self, on: bool) {
+        // `None` only off the main thread, which is the thread every effect in
+        // this app runs on; there is no `UIApplication` to ask from any other.
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+        objc2_ui_kit::UIApplication::sharedApplication(mtm).setIdleTimerDisabled(on);
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl ScreenLock for AppleLock {
+    fn set_keep_awake(&self, on: bool) {
+        use std::cell::RefCell;
+
+        use objc2::rc::Retained;
+        use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+        use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+
+        // A `thread_local!` for the reason Android's guard is in one: the token
+        // is not `Send`, and the frame thread is the only caller.
+        thread_local! {
+            static HELD: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> =
+                const { RefCell::new(None) };
+        }
+        HELD.with(|held| {
+            let mut held = held.borrow_mut();
+            match (on, held.is_some()) {
+                (true, true) | (false, false) => {}
+                (true, false) => {
+                    // The reason is shown to the user, by `pmset -g assertions`
+                    // and Activity Monitor, so it is a sentence.
+                    *held = Some(NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+                        NSActivityOptions::IdleDisplaySleepDisabled,
+                        &NSString::from_str("A setlist is being performed"),
+                    ));
+                }
+                (false, true) => {
+                    if let Some(token) = held.take() {
+                        // SAFETY: `token` is what `beginActivityWithOptions:`
+                        // returned, and `take` means it is ended once.
+                        unsafe { NSProcessInfo::processInfo().endActivity(&token) };
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -459,7 +525,7 @@ mod tests {
     /// can — and it does not claim to.
     #[test]
     #[ignore = "talks to the real session bus and inhibits the real screensaver"]
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_vendor = "apple")))]
     fn the_session_bus_takes_an_inhibit_and_gives_it_back() {
         let cookie = inhibit().expect("org.freedesktop.ScreenSaver accepted an inhibit");
         println!("Inhibit -> cookie {cookie}");

@@ -261,9 +261,14 @@ fn platform_picker() -> impl FilePicker {
     AndroidPicker
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn platform_picker() -> impl FilePicker {
     DesktopPicker
+}
+
+#[cfg(target_os = "ios")]
+fn platform_picker() -> impl FilePicker {
+    IosPicker
 }
 
 /// The sentence a file too large to hold gets. Both implementations refuse at
@@ -294,10 +299,10 @@ pub(crate) fn too_large(bytes: u64, max_bytes: u64) -> String {
 /// and it is accepted here rather than fixed: `rfd`'s async dialog would need
 /// an executor and a wake path into the frame loop, for a window nobody is
 /// looking at while a file dialog is in front of it.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub struct DesktopPicker;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl FilePicker for DesktopPicker {
     fn pick(&self, request: PickRequest, done: Box<dyn FnOnce(Picked)>) {
         // Before the dialog, because on this machine the dialog cannot be put
@@ -368,7 +373,7 @@ impl FilePicker for DesktopPicker {
 /// running the app could have chosen through the dialog themselves, so it takes
 /// nothing away from anyone: it reads a file this process could already read,
 /// and it does it with the same size ceiling the dialog's answer gets.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const PICK_OVERRIDE: &str = "SLA_PICK_FILE";
 
 /// What the override asks for, or `None` when there is no override and the
@@ -378,7 +383,7 @@ const PICK_OVERRIDE: &str = "SLA_PICK_FILE";
 /// one: `std::env::set_var` is unsafe and process-wide, and a test that mutated
 /// the environment out from under the other 280 running beside it would be
 /// buying coverage of four lines with a whole test suite's determinism.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn overridden(value: Option<std::ffi::OsString>, max_bytes: u64) -> Option<Picked> {
     let value = value?;
     if value.is_empty() {
@@ -390,7 +395,7 @@ fn overridden(value: Option<std::ffi::OsString>, max_bytes: u64) -> Option<Picke
 /// Read a file the dialog named, refusing an oversized one **before** opening
 /// it. This is the half Android cannot have: a path has a size that can be
 /// asked for without reading anything.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn read_from_disk(path: &std::path::Path, max_bytes: u64) -> Picked {
     match std::fs::metadata(path) {
         Ok(meta) if meta.len() > max_bytes => return Picked::Failed(too_large(meta.len(), max_bytes)),
@@ -419,13 +424,13 @@ fn read_from_disk(path: &std::path::Path, max_bytes: u64) -> Picked {
 /// Set `SLA_SAVE_FILE` to a path and the desktop saver writes there, having
 /// opened nothing. Set and empty means the user cancelled the dialog before
 /// choosing anywhere.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const SAVE_OVERRIDE: &str = "SLA_SAVE_FILE";
 
 /// What the save override asks for, or `None` when there is no override and
 /// the dialog should go up. Split out from the environment read for the same
 /// determinism reason as [`overridden`].
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn overridden_save(value: Option<std::ffi::OsString>, bytes: &[u8]) -> Option<Saved> {
     let value = value?;
     if value.is_empty() {
@@ -438,11 +443,30 @@ fn overridden_save(value: Option<std::ffi::OsString>, bytes: &[u8]) -> Option<Sa
 /// advance the way `read_from_disk` refuses an oversized file — the bytes
 /// already exist in memory by the time a save is asked for, so the only
 /// question left is whether the write itself succeeds.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn write_to_disk(path: &std::path::Path, bytes: &[u8]) -> Saved {
     match std::fs::write(path, bytes) {
         Ok(()) => Saved::Done,
         Err(e) => Saved::Failed(format!("{e}")),
+    }
+}
+
+// ── iOS: not yet ────────────────────────────────────────────────────────────
+
+/// Says so. The document picker (`UIDocumentPickerViewController`) is the thing
+/// to put here, and until it is, a button that explains itself beats one that
+/// looks like a cancelled dialog.
+#[cfg(target_os = "ios")]
+pub struct IosPicker;
+
+#[cfg(target_os = "ios")]
+impl FilePicker for IosPicker {
+    fn pick(&self, _request: PickRequest, done: Box<dyn FnOnce(Picked)>) {
+        done(Picked::Failed("Opening files is not supported on iPhone yet.".into()));
+    }
+
+    fn save(&self, _request: SaveRequest, _bytes: Vec<u8>, done: Box<dyn FnOnce(Saved)>) {
+        done(Saved::Failed("Saving files is not supported on iPhone yet.".into()));
     }
 }
 
@@ -797,7 +821,7 @@ mod tests {
 
     /// A scratch file, cleaned up by the test that made it. `crate::db::scratch`
     /// is the same idea for a database directory.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn scratch_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
         let path =
             std::env::temp_dir().join(format!("sla-pick-{}-{name}", std::process::id()));
@@ -805,7 +829,7 @@ mod tests {
         path
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_path_the_dialog_named_comes_back_as_bytes_and_a_name() {
         let path = scratch_file("chosen.pdf", b"%PDF-1.4 hello");
@@ -828,7 +852,7 @@ mod tests {
     /// removable drive, a sync client, or an override pointing at something
     /// that never existed — and the answer has to be a sentence rather than a
     /// panic, because the callback that receives it runs on the frame loop.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_file_that_vanished_between_the_dialog_and_the_read_is_a_failure_not_a_panic() {
         let path = scratch_file("vanishing.pdf", b"%PDF-1.4");
@@ -846,7 +870,7 @@ mod tests {
     /// Refused from the metadata, so a 4 GB file never becomes 4 GB of this
     /// process. The proof that it was not read is that the ceiling here is 12
     /// bytes and the file is bigger than that with nothing in it worth reading.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn an_oversized_file_is_refused_without_being_opened() {
         let path = scratch_file("oversized.pdf", &vec![b'x'; 4000]);
@@ -859,7 +883,7 @@ mod tests {
         std::fs::remove_file(&path).ok();
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn an_empty_override_is_a_cancel_and_no_override_is_a_dialog() {
         assert_eq!(
@@ -882,12 +906,12 @@ mod tests {
     /// is the thing under test, so the file must not exist beforehand or a
     /// successful write would prove nothing that an already-correct file
     /// didn't already show.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn scratch_path(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("sla-save-{}-{name}", std::process::id()))
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_save_writes_the_bytes_to_the_path_the_dialog_named() {
         let path = scratch_path("backup.zip");
@@ -904,7 +928,7 @@ mod tests {
     /// refuse in advance, so the only way to see `Saved::Failed` here is to
     /// point the write at somewhere that cannot exist — a path through a
     /// directory this test never created.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_write_to_a_directory_that_does_not_exist_is_a_failure_not_a_panic() {
         let path = scratch_path("nowhere").join("backup.zip");
@@ -915,7 +939,7 @@ mod tests {
         assert!(!why.is_empty(), "{why}");
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn an_empty_save_override_is_a_cancel_and_no_override_is_a_dialog() {
         assert_eq!(

@@ -179,6 +179,12 @@ pub fn app() -> NodeHandle {
     // reads a theme.
     let system = create_store(SystemStore::read());
 
+    // Android announces a changed configuration and the handler below hears it.
+    // iOS has no such call: rinch holds the same facts in signals, so reading
+    // them in an effect is the registration.
+    #[cfg(target_os = "ios")]
+    Effect::new(move || system.reread());
+
     let storage = create_store(Storage::open(&dir));
     let mut loaded = storage.load();
 
@@ -1494,6 +1500,18 @@ mod tests {
         "zlib-rs",
     ];
 
+    /// What the Linux desktop's file dialog runs on, and not a way out of this
+    /// app. rinch's `file-dialogs` is `rfd`, which on Linux asks the desktop
+    /// portal over D-Bus through `ashpd`; since the rinch of card P1 that is
+    /// built on `tokio`, and `tokio` names `mio` and `socket2` to wait on its
+    /// one local socket. `cargo tree -i mio` with each `--target` shows it in
+    /// the Linux build alone — nothing on Android, iOS or a Mac compiles any
+    /// of the three. The owner allowed it on 2026-12-31, knowing that.
+    ///
+    /// Apart from `ALLOWED_NETWORK_CRATES`, so that list goes on being
+    /// `ureq`'s closure and nothing else.
+    const LINUX_FILE_DIALOG_CRATES: &[&str] = &["mio", "socket2", "tokio"];
+
     /// The desktop half of card X2, and the stronger of the two floors under
     /// "one network call exists in the entire app" — `the_http_client_is_
     /// named_in_exactly_one_file` above can only see this crate's own
@@ -1564,7 +1582,9 @@ mod tests {
             if !DENIED_NETWORK_CRATES.contains(&pkg.name.as_str()) {
                 continue;
             }
-            if ALLOWED_NETWORK_CRATES.contains(&pkg.name.as_str()) {
+            if ALLOWED_NETWORK_CRATES.contains(&pkg.name.as_str())
+                || LINUX_FILE_DIALOG_CRATES.contains(&pkg.name.as_str())
+            {
                 continue;
             }
 

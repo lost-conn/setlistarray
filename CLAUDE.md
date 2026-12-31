@@ -51,12 +51,18 @@ whole crate rather than the file named. Match the surrounding style by hand.
 ## Rinch is a pinned revision; rhypedb is still a path
 
 `Cargo.toml` pins `rinch`, `rinch-android`, `rinch-http` and
-`rinch-tabler-icons` to a **git revision** of github.com/joeleaver/rinch, all
-five entries on the same rev on purpose — mixed revisions compile two copies of
+`rinch-tabler-icons` to a **git revision** of github.com/lost-conn/rinch, our
+fork, all six entries on the same rev on purpose — mixed revisions compile two copies of
 `rinch-core` and hand the two shells different `DomDocument` traits.
 `../rhypedb-main` is still a path dependency.
 
-This changed on 2026-09-21 (card A1). It used to point at `../rinch-fixes`, an
+The fork, since 2026-12-31 (card P1), because the iPhone and Mac work is newer
+than anything upstream has merged. Its `apple` branch is upstream's `develop`
+plus the commits offered there as PRs, and nothing else; when those have landed
+the pin goes back to joeleaver/rinch. Bump `RINCH_REV` in
+`.github/siblings.env` with it: the Play build takes rinch's Java from there.
+
+This was a path until 2026-09-21 (card A1). It used to point at `../rinch-fixes`, an
 integration branch carrying fixes not yet upstream; every one of those has since
 landed, so the working tree is no longer load-bearing. **The checkout is still
 there and is still where framework work happens** — fix a rinch bug there, PR it
@@ -66,8 +72,9 @@ To build this app against a local rinch, add a `[patch]` rather than editing
 those lines back to paths:
 
 ```toml
-[patch."https://github.com/joeleaver/rinch.git"]
-rinch = { path = "../rinch-fixes/crates/rinch" }
+[patch."https://github.com/lost-conn/rinch.git"]
+rinch = { path = "../rinch/crates/rinch" }
+# ...and rinch-android, rinch-http and rinch-tabler-icons, the same way.
 ```
 
 Why that matters: under the old path deps, which branch happened to be checked

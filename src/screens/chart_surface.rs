@@ -399,7 +399,7 @@ pub fn ChartSurface(
                     // an image inside the page genuinely does not have.
                     column_px: {column.saturating_sub(32).max(1)},
                     budget: {crate::capture::render::VIEWER_ELEMENTS},
-                    style: "align-self: stretch;",
+                    outer_style: {String::from("align-self: stretch;")},
                 }
             }
 
