@@ -209,8 +209,16 @@ pub fn Search() -> NodeHandle {
     // should have got them out of it.
     nav.register_back(move || nav.back());
 
+    // The list gives up what the keyboard covers, so that the last result can
+    // be scrolled out from under it without putting the keyboard away first.
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
-        div { style: "flex: 1; display: flex; flex-direction: column; min-height: 0;",
+        div { style: {move || format!(
+            "flex: 1; display: flex; flex-direction: column; min-height: 0; \
+             padding-bottom: {}px;",
+            keyboard_room.get(),
+        )},
 
             // ← and the field, on one row, exactly as `1p` has them. The back
             // arrow is the same one every secondary screen in this app wears,

@@ -146,8 +146,16 @@ pub fn FirstRun() -> NodeHandle {
         songs.create(song);
     };
 
+    // `Add song` is below the field it adds, and stays reachable while the
+    // keyboard is up.
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
-        div { style: "flex: 1; display: flex; flex-direction: column; min-height: 0;",
+        div { style: {move || format!(
+            "flex: 1; display: flex; flex-direction: column; min-height: 0; \
+             padding-bottom: {}px;",
+            keyboard_room.get(),
+        )},
             div {
                 style: {format!(
                     "flex: 1; min-height: 0; overflow-y: auto; \

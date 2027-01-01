@@ -18,8 +18,17 @@ pub fn Setlists() -> NodeHandle {
     // Read for one thing: the keep-awake preference handed to `start` below.
     let settings = use_store::<SettingsStore>();
 
+    // A set is renamed in its own card, which may be the lowest one. The list
+    // makes room here so that it scrolls up under the title; left to itself
+    // rinch lifts the whole page, title and all, behind the clock.
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
-        div { style: "flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative;",
+        div { style: {move || format!(
+            "flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; \
+             padding-bottom: {}px;",
+            keyboard_room.get(),
+        )},
 
             div {
                 style: {format!("padding: 6px {SCREEN_PAD} 14px; display: flex; align-items: baseline; gap: 12px;")},

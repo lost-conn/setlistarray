@@ -278,8 +278,16 @@ pub fn SongForm(editing: Option<SongId>) -> NodeHandle {
         }
     };
 
+    // The form is a scroller over the keyboard, not under it: with a field near
+    // the top focused, the ones below it have to be reachable by scrolling.
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
-        div { style: "flex: 1; display: flex; flex-direction: column; min-height: 0;",
+        div { style: {move || format!(
+            "flex: 1; display: flex; flex-direction: column; min-height: 0; \
+             padding-bottom: {}px;",
+            keyboard_room.get(),
+        )},
 
             // ✕ · heading · Save, per `1j`. Save is the accent word on the
             // screen and the only one; it dims while there is nothing to save.

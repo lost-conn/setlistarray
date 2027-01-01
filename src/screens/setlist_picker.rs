@@ -27,7 +27,7 @@ use crate::model::{Day, SetlistId, SongId};
 use crate::store::{NavStore, SetlistsStore, SongsStore};
 use crate::theme::{SCREEN_PAD, T_META, T_META_SMALL, T_ROW_TITLE};
 use crate::ui::{
-    Chip, SheetFooter, SheetHandle, icon, sheet_panel_style, sheet_root_style, sheet_scrim_style,
+    Chip, SheetFooter, SheetHandle, icon, sheet_panel_style_over, sheet_root_style, sheet_scrim_style,
 };
 
 /// The sheet's share of the window. `1i` draws 492 of 720; on the 393×852
@@ -60,6 +60,8 @@ pub fn SetlistPicker() -> NodeHandle {
         chosen_tag.set(None);
     };
 
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
         div {
             style: {move || sheet_root_style(nav.picking_songs_for.get().is_some())},
@@ -70,7 +72,7 @@ pub fn SetlistPicker() -> NodeHandle {
             }
 
             div {
-                style: {move || sheet_panel_style(nav.picking_songs_for.get().is_some(), SHEET_HEIGHT)},
+                style: {move || sheet_panel_style_over(nav.picking_songs_for.get().is_some(), SHEET_HEIGHT, keyboard_room.get())},
 
                 SheetHandle {}
 

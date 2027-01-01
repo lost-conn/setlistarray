@@ -103,7 +103,11 @@ const SPARE_ROWS: usize = 2;
 /// mitigation: enough scrollable emptiness below the field that the screen can
 /// always be scrolled far enough to bring the line being typed above the
 /// keyboard by hand. It is not a fix and it is not pretending to be one.
-const KEYBOARD_ROOM: &str = "320px";
+///
+/// The iPhone has the fix: rinch says what the keyboard covers there, the
+/// column shrinks by it, and the caret is scrolled clear. All that is left for
+/// this to be is the margin under the field.
+const KEYBOARD_ROOM: &str = if cfg!(target_os = "ios") { "24px" } else { "320px" };
 
 /// The editor's own face. `T_CHART` renders a saved chart in the card; this is
 /// the same intent for the field it is typed into — the chord names have to sit
@@ -289,8 +293,16 @@ pub fn ChartEditor(song: Option<SongId>, chart: Option<AttachmentId>) -> NodeHan
         }
     };
 
+    // Where the platform says how much the keyboard covers, the whole column
+    // gives that up, and rinch scrolls the caret into what is left.
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
-        div { style: "flex: 1; display: flex; flex-direction: column; min-height: 0;",
+        div { style: {move || format!(
+            "flex: 1; display: flex; flex-direction: column; min-height: 0; \
+             padding-bottom: {}px;",
+            keyboard_room.get(),
+        )},
 
             // ✕ · heading · Save — `1j`'s header, because this screen is the
             // row on `1j` that opened it.
