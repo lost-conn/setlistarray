@@ -19,13 +19,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # Not re-exported by the rinch prelude, but ActionIcon's `icon` prop needs the type
 # and the handoff calls for Tabler icons throughout.
-rinch-tabler-icons = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e" }
+rinch-tabler-icons = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d" }
 
 # Offline webpage capture (src/capture/). One HTTP API over ureq natively and
 # `fetch` on wasm, so the capture engine never names a transport — the plan's
 # call, and the reason there is no direct `ureq` line in this file even though
 # ureq is what runs underneath on both the platforms this app ships to.
-rinch-http = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e" }
+rinch-http = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d" }
 
 # The HTML parser the capture sanitiser walks. html5ever is the parser Servo
 # uses, so it is spec-correct on the malformed markup chord sites actually
@@ -200,7 +200,7 @@ serde_json = "1"
 # one of these tables is ever active in a given build, so cargo's feature
 # unification never sees both.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e", default-features = false, features = [
+rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d", default-features = false, features = [
     "desktop",
     "components",
     "theme",
@@ -214,7 +214,7 @@ rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa7
 # exist there. `file-dialogs` is the desktop's feature by name and not by
 # contents: here it is the system's document picker, behind `rinch::file`.
 [target.'cfg(target_os = "ios")'.dependencies]
-rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e", default-features = false, features = [
+rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d", default-features = false, features = [
     "windowing",
     "components",
     "theme",
@@ -249,14 +249,14 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 zbus = "5"
 
 [target.'cfg(target_os = "android")'.dependencies]
-rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e", default-features = false, features = [
+rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d", default-features = false, features = [
     "android",
     "components",
     "theme",
 ] }
 # Pulled in transitively by `rinch/android`, but named here too: the safe-area
 # insets and the display density are read directly (src/platform.rs).
-rinch-android = { git = "https://github.com/lost-conn/rinch.git", rev = "529c83da67ddfa778cdabc03ceefc6e60c2ac63e" }
+rinch-android = { git = "https://github.com/lost-conn/rinch.git", rev = "a1601420fba38ce2c7125b29eee1d8d8423ca73d" }
 # `android_main` reports a failure to find app-private storage through the
 # logger `rinch`'s Android shell installs; stderr goes nowhere on a phone.
 log = "0.4"
