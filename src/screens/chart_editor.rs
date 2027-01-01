@@ -366,6 +366,13 @@ pub fn ChartEditor(song: Option<SongId>, chart: Option<AttachmentId>) -> NodeHan
                     // and only Shift+Enter breaks the line. This field is
                     // nothing but lines.
                     style: {FIELD},
+                    // An iPhone corrects as it is typed, and to its dictionary
+                    // `Gsus4` and `Bbm` are misspellings. It also makes
+                    // two spaces a full stop, which put `Gsus4.` in the first
+                    // chart typed on one. This turns both off. Capitals stay:
+                    // a line of either kind starts with one.
+                    autocorrect: "off",
+                    spellcheck: "false",
                     placeholder: "G                 D\nCarolina in my mind",
                     value: {move || text.get()},
                     oninput: move |value: String| {

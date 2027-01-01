@@ -238,6 +238,11 @@ pub fn Search() -> NodeHandle {
                         style: "flex: 1; border: none; outline: none; background: transparent; \
                                 font-family: var(--sla-font-ui); font-size: 15px; color: var(--sla-ink); \
                                 padding: 6px 0;",
+                        // Half a word is a whole query here, so an iPhone is not
+                        // to finish it.
+                        autocapitalize: "none",
+                        autocorrect: "off",
+                        spellcheck: "false",
                         placeholder: "Search title, artist, tag…",
                         // Reactive, not a one-shot: it is what makes the ✕
                         // below actually empty the visible field rather than
