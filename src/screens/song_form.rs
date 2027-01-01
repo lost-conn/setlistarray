@@ -344,6 +344,11 @@ pub fn SongForm(editing: Option<SongId>) -> NodeHandle {
                     input {
                         r#type: "text",
                         style: {underline_style(false)},
+                        // A name, not a word: capitals on each, and no iPhone
+                        // turning a band into the nearest thing in its dictionary.
+                        autocapitalize: "words",
+                        autocorrect: "off",
+                        spellcheck: "false",
                         placeholder: "Who plays it?",
                         value: {|| draft.artist.get()},
                         oninput: move |value: String| {
@@ -516,6 +521,9 @@ fn detail_row(label: &str, placeholder: &str, value: Signal<String>) -> NodeHand
             input {
                 r#type: "text",
                 style: {DETAIL_INPUT},
+                // Keys, tunings and tempos. None of them is in a dictionary.
+                autocorrect: "off",
+                spellcheck: "false",
                 placeholder: {placeholder.clone()},
                 value: {move || value.get()},
                 oninput: move |typed: String| value.set(typed),
