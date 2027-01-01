@@ -52,7 +52,7 @@ use crate::store::{AttachmentsStore, LibraryViewStore, SettingsStore, SetlistsSt
 use crate::theme::T_META;
 
 /// What to ask the platform picker for. Extensions are honoured by the
-/// desktop dialog and ignored by Android (`crate::picker`'s own header) —
+/// desktop and the iPhone and ignored by Android (`crate::picker`'s own header) —
 /// which is why `crate::import::stage` checks the bytes rather than trusting
 /// the name, exactly as `crate::pdf::PICK_REQUEST` already does for a chart.
 pub const PICK_REQUEST: PickRequest = PickRequest {

@@ -415,7 +415,7 @@ pub fn SongDetail(id: Option<SongId>) -> NodeHandle {
 
                             // D3. The picker is asked and the answer comes back
                             // through a callback that may run now (desktop) or
-                            // after a trip through another app (Android) — see
+                            // once a phone has put the app back in front — see
                             // `crate::picker`. Nothing here assumes the screen
                             // is still on screen when it does.
                             div {

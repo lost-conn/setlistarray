@@ -11,7 +11,8 @@
 //!
 //! * [`platform::safe_area`] — the status bar and gesture bar.
 //! * [`db::DataDir`] — where the library is written.
-//! * [`picker::FilePicker`] — a dialog on the desktop, an activity on Android.
+//! * [`picker::FilePicker`] — a dialog on the desktop, an activity on Android,
+//!   a sheet on an iPhone.
 //! * [`keep_awake::ScreenLock`] — a window flag on Android, a D-Bus inhibit on
 //!   the desktop, and nothing at all anywhere else.
 //!

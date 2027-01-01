@@ -67,8 +67,21 @@ BUNDLE_ONLY=1 ios/run-sim.sh              # just the .app
 
 An iPhone app is a folder: the script puts the binary beside `ios/Info.plist`,
 signs it ad hoc and hands it to `simctl`. A real phone refuses that signature,
-and nothing here makes one it would take yet. Nor can the iPhone app open or
-save a file yet, so there is no importing a chart and no backup on it.
+and nothing here makes one it would take yet.
+
+Importing a chart, exporting a backup and restoring one all go through the
+system's document picker, so trying them in the simulator takes a file for it to
+offer. Exporting a backup to On My iPhone puts one there. A PDF can be copied
+into the folder that On My iPhone shows:
+
+```bash
+files="$(xcrun simctl get_app_container booted com.apple.DocumentsApp groups |
+    awk -F'\t' '/FileProvider.LocalStorage/ { print $2 }')"
+cp chart.pdf "$files/File Provider Storage/"
+```
+
+What the iPhone app does not have is Android's place in the share sheet: a PDF or
+a link in another app cannot be sent to it yet, only picked from inside it.
 
 ## Android
 
