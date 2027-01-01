@@ -12,7 +12,7 @@ use crate::model::{SetlistId, SongId};
 use crate::store::{NavStore, SetlistsStore, SongsStore};
 use crate::theme::{SCREEN_PAD, T_META, T_META_SMALL, T_ROW_TITLE};
 use crate::ui::{
-    SheetFooter, SheetHandle, icon, sheet_panel_style, sheet_root_style, sheet_scrim_style,
+    SheetFooter, SheetHandle, icon, sheet_panel_style_over, sheet_root_style, sheet_scrim_style,
 };
 
 /// The sheet's share of the window. `2e` draws 472 of 720; on the 393×852
@@ -43,6 +43,8 @@ pub fn AddToSetlistSheet() -> NodeHandle {
         new_name.set(String::new());
     };
 
+    let keyboard_room = crate::platform::keyboard_room();
+
     rsx! {
         div {
             style: {move || sheet_root_style(nav.add_to_setlist_for.get().is_some())},
@@ -53,7 +55,7 @@ pub fn AddToSetlistSheet() -> NodeHandle {
             }
 
             div {
-                style: {move || sheet_panel_style(nav.add_to_setlist_for.get().is_some(), SHEET_HEIGHT)},
+                style: {move || sheet_panel_style_over(nav.add_to_setlist_for.get().is_some(), SHEET_HEIGHT, keyboard_room.get())},
 
                 SheetHandle {}
 

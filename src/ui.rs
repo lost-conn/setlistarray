@@ -381,9 +381,35 @@ pub fn sheet_scrim_style(open: bool) -> String {
 /// The sheet itself: `height_pct` of the window, 18px top corners, parked
 /// below the fold until it is opened.
 pub fn sheet_panel_style(open: bool, height_pct: u32) -> String {
+    sheet_panel_style_over(open, height_pct, 0.0)
+}
+
+/// How far below the top of the window a sheet stops when the keyboard pushes
+/// it up: clear of the status bar and the Dynamic Island, with a strip of scrim
+/// left to tap.
+const SHEET_TOP_GAP: f32 = 76.0;
+
+/// [`sheet_panel_style`] for a sheet with a field in it, standing on a keyboard
+/// that covers `keyboard` pixels ([`crate::platform::keyboard_room`]).
+///
+/// Lifted rather than padded: these sheets are a fixed share of the window, and
+/// an iPhone's keyboard takes so much of that share that what was left between
+/// the search field and the footer was not one row high. A tall sheet gives up
+/// height only once it reaches the top.
+///
+/// A closed sheet is never lifted. It is parked a fixed way below the fold, and
+/// a keyboard raised for some other screen's field lifted it far enough to show
+/// its title through the keys.
+pub fn sheet_panel_style_over(open: bool, height_pct: u32, keyboard: f32) -> String {
+    let keyboard = if open { keyboard } else { 0.0 };
     let y = if open { "0px" } else { SHEET_PARKED };
+    let limit = if keyboard > 0.0 {
+        format!("max-height: calc(100% - {}px); ", keyboard + SHEET_TOP_GAP)
+    } else {
+        String::new()
+    };
     format!(
-        "position: absolute; left: 0; right: 0; bottom: 0; height: {height_pct}%; \
+        "position: absolute; left: 0; right: 0; bottom: {keyboard}px; height: {height_pct}%; {limit}\
          background: var(--sla-paper); border-radius: 18px 18px 0 0; \
          border-top: 1px solid var(--sla-hairline); \
          display: flex; flex-direction: column; min-height: 0; \
@@ -506,6 +532,33 @@ mod tests {
         );
         assert_eq!(comfortable, 12, "comfortable header stays at T_LABEL_CAPS's own size");
         assert_eq!(compact, 11);
+    }
+
+    // ── a sheet over the keyboard ───────────────────────────────────────
+
+    #[test]
+    fn a_sheet_with_no_keyboard_under_it_is_the_sheet_it_always_was() {
+        let plain = sheet_panel_style(true, 68);
+        assert!(plain.contains("bottom: 0px; height: 68%;"), "{plain}");
+        assert!(!plain.contains("max-height"), "{plain}");
+    }
+
+    #[test]
+    fn an_open_sheet_stands_on_the_keyboard_and_stops_short_of_the_clock() {
+        let up = sheet_panel_style_over(true, 68, 317.0);
+        assert!(up.contains("bottom: 317px; height: 68%;"), "{up}");
+        assert!(up.contains("max-height: calc(100% - 393px);"), "{up}");
+    }
+
+    /// The bug this was written down for: every sheet is mounted all the time,
+    /// so a keyboard raised on the search screen lifted the parked ones too,
+    /// and the title of Add to setlist showed through the keys.
+    #[test]
+    fn a_closed_sheet_stays_parked_whatever_the_keyboard_does() {
+        assert_eq!(
+            sheet_panel_style_over(false, 57, 317.0),
+            sheet_panel_style(false, 57),
+        );
     }
 
     // ── J1: the collapse wrapper (removed by K51) ───────────────────────

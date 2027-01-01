@@ -236,7 +236,9 @@ reasoning, and the two options not taken, are in
 - **No IME inset is exposed**, so a focused field can sit under the soft
   keyboard with nothing telling the app it happened. The editor carries 320px of
   scrollable emptiness below its field so the screen can always be scrolled far
-  enough by hand. Also a stopgap.
+  enough by hand. Also a stopgap, and Android's alone: on an iPhone rinch says
+  what the keyboard covers and brings the caret clear of it
+  (`platform::keyboard_room`).
 - ~~**`font-family: monospace` does not resolve on Android**~~ — and it was
   worse than "the app's font is missing". Every name in `--sla-font-mono`
   resolved to *nothing* on the phone, `monospace` included: the platform's

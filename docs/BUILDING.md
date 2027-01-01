@@ -80,6 +80,11 @@ files="$(xcrun simctl get_app_container booted com.apple.DocumentsApp groups |
 cp chart.pdf "$files/File Provider Storage/"
 ```
 
+The simulator hides its on-screen keyboard for as long as the Mac's own is
+connected to it, which makes every screen with a field look fine. I/O, Keyboard,
+Toggle Software Keyboard brings it up once a field has the focus; look at a
+screen that way before believing it.
+
 What the iPhone app does not have is Android's place in the share sheet: a PDF or
 a link in another app cannot be sent to it yet, only picked from inside it.
 

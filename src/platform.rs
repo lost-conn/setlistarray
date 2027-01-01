@@ -274,9 +274,44 @@ pub fn keyboard_inset() -> rinch::Signal<f32> {
 /// a stand-in the way [`SafeArea::PHONE_STANDIN`] is one — a desktop build
 /// that ever produced a non-zero reading here would be reporting a keyboard
 /// that does not exist.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn keyboard_inset() -> rinch::Signal<f32> {
     rinch::Signal::new(0.0)
+}
+
+/// iOS: what rinch hears from UIKit, which announces the keyboard once, with
+/// the place it is going to, so there is nothing to poll.
+///
+/// It counts from the bottom of the window, home indicator and all, exactly as
+/// Android's does, and `safe_area().bottom` is zero while it is up. Copied into
+/// a signal by an effect, rather than read by each screen, so that the callers
+/// stay one line of code on every platform. The signal starts at zero and not
+/// at a reading: a reading here, in a screen's own body, would subscribe
+/// whatever mounted the screen, and the keyboard would rebuild it.
+#[cfg(target_os = "ios")]
+pub fn keyboard_inset() -> rinch::Signal<f32> {
+    let inset = rinch::Signal::new(0.0);
+    rinch::Effect::new(move || inset.set(rinch::prelude::keyboard_inset() as f32));
+    inset
+}
+
+/// [`keyboard_inset`] for the screens that had no answer to the keyboard before
+/// the iPhone: search, the song form, the typed-chart editor, the empty book,
+/// the setlists and their renaming, and the two sheets with a field in them.
+///
+/// On iOS it is the same number. On Android it is zero, which is to say those
+/// screens are exactly what they were. K32 gave only the capture screen the
+/// real reading there, for the JNI poll it costs, and nobody has watched the
+/// others move on a phone; until somebody does, the keyboard covering the foot
+/// of a list that Android users already dismiss it to reach is the known thing,
+/// and a layout nobody has looked at is not. Turning it on is making this one
+/// function call the other.
+pub fn keyboard_room() -> rinch::Signal<f32> {
+    if cfg!(target_os = "ios") {
+        keyboard_inset()
+    } else {
+        rinch::Signal::new(0.0)
+    }
 }
 
 /// Tell the OS which way to draw the status and navigation bars' own contents.
@@ -546,6 +581,7 @@ mod tests {
     #[test]
     fn the_desktop_has_no_keyboard_to_cover_anything() {
         assert_eq!(keyboard_inset().get(), 0.0);
+        assert_eq!(keyboard_room().get(), 0.0);
     }
     /// Card K53's own requirement, in the only form a laptop can check it:
     /// *"that the configuration-change handler actually re-reads rather than
