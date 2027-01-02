@@ -208,6 +208,13 @@ rinch = { git = "https://github.com/lost-conn/rinch.git", rev = "87a85d8e85ec3f7
     # picker seam in `src/picker.rs`. Android has no dialog to enable: its
     # picker is an activity, and it comes from `rinch-android` below.
     "file-dialogs",
+    # Cut, Copy and Paste in every field. `desktop` does not bring this one, and
+    # nothing says so: rinch compiles the chords to nothing and greys the rows of
+    # its right-click menu, which reads as a field that ignores you. It went
+    # unnoticed until the iPhone build, which had to ask for it too. It is
+    # `arboard`, and no crate it brings reaches past the machine: the pasteboard
+    # on a Mac, the X11 or Wayland socket the window is already on in Linux.
+    "clipboard",
 ] }
 
 # The iPhone runs rinch's window shell without the desktop's menus, which do not
