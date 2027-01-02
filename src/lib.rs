@@ -1223,6 +1223,23 @@ mod tests {
         );
     }
 
+    /// A field on the desktop can cut, copy and paste.
+    ///
+    /// rinch's `desktop` feature leaves its `clipboard` one out, and a build
+    /// without it compiles and runs and says nothing: Cmd+V is a key nobody
+    /// answers, and the right-click menu opens with Cut, Copy and Paste greyed.
+    /// This app shipped its desktop build that way until somebody read the
+    /// dependency tree. `rinch::clipboard` exists only when the feature is on,
+    /// so naming it here makes losing the feature a build that fails.
+    ///
+    /// Named and never called: what is on the clipboard belongs to whoever is
+    /// running the tests.
+    #[test]
+    fn the_build_has_a_clipboard_to_paste_from() {
+        let _copy: fn(&'static str) -> _ = rinch::clipboard::copy_text;
+        let _paste: fn() -> _ = rinch::clipboard::paste_text;
+    }
+
     /// Link-time optimisation is asked for by `build-apk.sh`, not by
     /// `Cargo.toml`, and that is deliberate enough to be worth holding still.
     ///
