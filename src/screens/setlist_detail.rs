@@ -43,7 +43,7 @@ use rinch_tabler_icons::TablerIcon;
 
 use crate::derive::{cumulative_starts, prep_facts, total_runtime};
 use crate::model::{SetlistId, Song, SongId, fmt_duration};
-use crate::store::{NavStore, PlaybackStore, Route, SetlistsStore, SettingsStore, SongsStore};
+use crate::store::{NavStore, PlaybackStore, Playing, Route, SetlistsStore, SettingsStore, SongsStore};
 use crate::theme::{SCREEN_PAD, T_META, T_META_SMALL, T_SECTION_CAPS, T_SETLIST_TITLE};
 use crate::ui::{IconButton, icon};
 
@@ -348,8 +348,8 @@ pub fn SetlistDetail(id: Option<SetlistId>) -> NodeHandle {
                         // The keep-awake preference is the user's, so it is read at the
                         // moment the set starts rather than left at whatever the last
                         // gig's bottom bar was set to.
-                        playback.start(id, settings.keep_awake.get());
-                        nav.go(Route::Performance(id));
+                        playback.start(Playing::Set(id), settings.keep_awake.get());
+                        nav.go(Route::Performance(Playing::Set(id)));
                     },
                     style: "background: var(--sla-accent); color: var(--sla-on-accent); border-radius: 16px; \
                             padding: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; \

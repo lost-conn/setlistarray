@@ -316,7 +316,7 @@ pub fn app() -> NodeHandle {
     // **Here, and not inside the screen**, which is the obvious place and is
     // wrong. Performance mode has four ways out — the ✕, the running-order
     // sheet's own dismissal into a different route, a set deleted underneath it,
-    // and the two entry points navigating somewhere else entirely — and a
+    // and the entry points navigating somewhere else entirely — and a
     // release written into the screen has to be on every one of them. Up here
     // the question is asked of the *route*, so leaving performance mode by any
     // means at all is a recomputation that comes out `false`; there is no path
@@ -353,8 +353,8 @@ pub fn app() -> NodeHandle {
     //
     // Performance mode's own ✕ (`close`, in `screens::performance`) lands on
     // `Route::SetlistDetail(id)` on purpose, because there is a set to go back
-    // to. Here there is not — the setlist that route names is the one that is
-    // gone — so this stops the gig the ordinary way (`PlaybackStore::stop`,
+    // to (or on `Route::SongDetail(id)`, for a song played on its own). Here
+    // there is not — the record that route names is the one that is gone — so this stops the gig the ordinary way (`PlaybackStore::stop`,
     // clearing `index` along with it) and then falls through to `nav.back()`
     // like every other orphaned route, landing on the Setlists tab rather than
     // on a "This setlist is gone." screen for a setlist nobody can get back.
@@ -595,10 +595,11 @@ pub fn app() -> NodeHandle {
                     song: {song_id},
                     attachment: {attachment},
                 },
-                // Performance mode (`1o`, F1). Takes the setlist and nothing
-                // else: where in it we are is `PlaybackStore::index`, which
-                // the two entry points set with `start` before they navigate.
-                Route::Performance(setlist_id) => Performance { setlist: {setlist_id} },
+                // Performance mode (`1o`, F1). Takes the set, or the one song,
+                // and nothing else: where in a set we are is
+                // `PlaybackStore::index`, which every entry point sets with
+                // `start` before it navigates.
+                Route::Performance(playing) => Performance { playing: {playing} },
                 // "Save this to…" — the screen a share lands on. It takes
                 // nothing, because what was shared is `NavStore::pending_share`
                 // and the song it will be filed under is the question the

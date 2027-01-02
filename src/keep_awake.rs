@@ -430,9 +430,10 @@ pub mod test_support {
 mod tests {
     use super::test_support::{Recorder, Silent};
     use super::*;
-    use crate::model::SetlistId;
+    use crate::store::Playing;
 
-    const SET: SetlistId = 1;
+    const SET: Playing = Playing::Set(1);
+    const SONG: Playing = Playing::Song(7);
 
     // ── the rule ────────────────────────────────────────────────────────────
 
@@ -440,6 +441,9 @@ mod tests {
     fn the_screen_is_held_only_in_performance_mode_with_the_toggle_on() {
         assert!(wanted(Route::Performance(SET), true));
         assert!(!wanted(Route::Performance(SET), false));
+        // One song on its own is no less somebody playing with both hands.
+        assert!(wanted(Route::Performance(SONG), true));
+        assert!(!wanted(Route::Performance(SONG), false));
     }
 
     #[test]
@@ -450,7 +454,7 @@ mod tests {
         for route in [
             Route::Library,
             Route::Setlists,
-            Route::SetlistDetail(SET),
+            SET.home(),
             Route::Settings,
             Route::Licenses,
             Route::SongDetail(7),
@@ -487,12 +491,12 @@ mod tests {
         // toggle back on, leave. The two `true`s in a row are the case an
         // acquire/release API would have to filter and this one must not.
         for (route, toggle) in [
-            (Route::SetlistDetail(SET), true),
+            (SET.home(), true),
             (Route::Performance(SET), true),
             (Route::Performance(SET), true),
             (Route::Performance(SET), false),
             (Route::Performance(SET), true),
-            (Route::SetlistDetail(SET), true),
+            (SET.home(), true),
         ] {
             lock.set_keep_awake(wanted(route, toggle));
         }
@@ -549,9 +553,11 @@ mod tests {
     fn leaving_performance_mode_releases_it_even_with_the_toggle_still_on() {
         // The bug this card is as much about as the sleeping screen: a phone
         // that never sleeps again because the set ended and nobody said so.
-        let lock = Recorder::default();
-        lock.set_keep_awake(wanted(Route::Performance(SET), true));
-        lock.set_keep_awake(wanted(Route::SetlistDetail(SET), true));
-        assert_eq!(*lock.written.borrow(), vec![true, false]);
+        for playing in [SET, SONG] {
+            let lock = Recorder::default();
+            lock.set_keep_awake(wanted(Route::Performance(playing), true));
+            lock.set_keep_awake(wanted(playing.home(), true));
+            assert_eq!(*lock.written.borrow(), vec![true, false]);
+        }
     }
 }

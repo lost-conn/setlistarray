@@ -71,7 +71,9 @@ use rinch_tabler_icons::TablerIcon;
 
 use crate::derive::{playing_at, setlist_summary};
 use crate::model::{SetlistId, SongId};
-use crate::store::{AttachmentsStore, NavStore, PlaybackStore, SetlistsStore, SongsStore};
+use crate::store::{
+    AttachmentsStore, NavStore, PlaybackStore, Playing, SetlistsStore, SongsStore,
+};
 use crate::theme::{SCREEN_PAD, T_META, T_META_SMALL, T_ROW_TITLE};
 use crate::ui::{
     SheetFooter, SheetHandle, icon, sheet_panel_style, sheet_root_style, sheet_scrim_style,
@@ -140,7 +142,7 @@ pub fn RunningOrderSheet() -> NodeHandle {
                         // from. See its note in `performance.rs`.
                         let onclick = move || {
                             playback.index.set(index);
-                            realise_chart(setlists, songs, attachments, playback, set_id(nav));
+                            realise_chart(setlists, songs, attachments, playback, on(nav));
                             nav.running_order_for.set(None);
                         };
 
@@ -317,6 +319,13 @@ fn set_id(nav: NavStore) -> SetlistId {
     nav.running_order_for.get().unwrap_or_default()
 }
 
+/// The same set, as the thing being played — which is how `performance.rs`
+/// resolves it. Always a set: a song played on its own has no running order,
+/// and the chip that opens this sheet is not drawn for one.
+fn on(nav: NavStore) -> Playing {
+    Playing::Set(set_id(nav))
+}
+
 /// The set's name and shape, under the sheet's title.
 fn header_line(setlists: SetlistsStore, songs: SongsStore, nav: NavStore) -> String {
     let Some(setlist) = setlists.get(set_id(nav)) else {
@@ -337,7 +346,7 @@ fn rows(
     playback: PlaybackStore,
     nav: NavStore,
 ) -> Vec<Row> {
-    let set = ordered(setlists, songs, set_id(nav));
+    let set = ordered(setlists, songs, on(nav));
     // The same clamp the counter and the chevrons are drawn from, so the row
     // marked "now" is the song actually on the stand even when the index is
     // past the end of a set that shrank underneath the gig.
@@ -365,7 +374,7 @@ fn rows(
 
 /// The sentence for a set with nothing playable left in it, nought-or-one.
 fn empty_note(setlists: SetlistsStore, songs: SongsStore, nav: NavStore) -> Vec<&'static str> {
-    if nav.running_order_for.get().is_some() && ordered(setlists, songs, set_id(nav)).is_empty() {
+    if nav.running_order_for.get().is_some() && ordered(setlists, songs, on(nav)).is_empty() {
         vec![EMPTY_SET]
     } else {
         Vec::new()

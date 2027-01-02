@@ -14,7 +14,7 @@ use crate::model::{
     fmt_duration,
 };
 use crate::store::{
-    AccentChoice, Density, Filters, Group, GroupBy, PerformanceTheme, Route, SortDir, SortField,
+    AccentChoice, Density, Filters, Group, GroupBy, PerformanceTheme, Playing, Route, SortDir, SortField,
     ThemeChoice,
 };
 use crate::theme::Rgb;
@@ -1925,7 +1925,11 @@ pub fn route_orphaned(
         Route::TypeChart { song, .. }
         | Route::CaptureWebpage { song }
         | Route::ViewAttachment { song, .. } => !song_exists(song),
-        Route::SetlistDetail(id) | Route::Performance(id) => !setlist_exists(id),
+        // Performance mode is a screen for whichever of the two is being
+        // played, and the ids are numbered separately: a song asked about as
+        // though it were a setlist would close, or not, by coincidence.
+        Route::Performance(Playing::Song(id)) => !song_exists(id),
+        Route::SetlistDetail(id) | Route::Performance(Playing::Set(id)) => !setlist_exists(id),
         // `SaveShared` is subject-less in the same way `AddSong` is, and for
         // a sharper version of the same reason: the song it will end up
         // attached to is the question the screen exists to ask, so there is
@@ -4066,9 +4070,10 @@ mod tests {
 
     #[test]
     fn forcing_performance_mode_dark_darkens_the_chrome_and_nothing_else() {
-        let gig = Route::Performance(1);
-        assert!(!dark_chrome(gig, PerformanceTheme::FollowApp));
-        assert!(dark_chrome(gig, PerformanceTheme::AlwaysDark));
+        for gig in [Playing::Set(1), Playing::Song(1)].map(Route::Performance) {
+            assert!(!dark_chrome(gig, PerformanceTheme::FollowApp));
+            assert!(dark_chrome(gig, PerformanceTheme::AlwaysDark));
+        }
 
         // The viewer is dark either way — that half is the route's, and the
         // setting must not be able to lighten it.
@@ -4113,6 +4118,7 @@ mod tests {
             Route::TypeChart { song: 1, chart: Some(9) },
             Route::CaptureWebpage { song: 1 },
             Route::ViewAttachment { song: 1, attachment: 9 },
+            Route::Performance(Playing::Song(1)),
         ] {
             assert!(
                 !route_orphaned(route, has_song, has_setlist),
@@ -4126,7 +4132,7 @@ mod tests {
     }
 
     /// The setlist-carrying half of the same rule, including performance
-    /// mode: `Performance(id)` is a screen for a setlist exactly as much as
+    /// mode: `Performance(Playing::Set(id))` is a screen for a setlist exactly as much as
     /// `SetlistDetail(id)` is, and a set deleted underneath a gig in progress
     /// has to leave this screen too.
     #[test]
@@ -4135,7 +4141,7 @@ mod tests {
         let no_setlist = |_: SetlistId| false;
         let has_song = |_: SongId| true;
 
-        for route in [Route::SetlistDetail(1), Route::Performance(1)] {
+        for route in [Route::SetlistDetail(1), Route::Performance(Playing::Set(1))] {
             assert!(
                 !route_orphaned(route, has_song, has_setlist),
                 "{route:?} must not be orphaned while its setlist is there"

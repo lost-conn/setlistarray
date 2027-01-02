@@ -51,7 +51,8 @@ and the screen stays awake until the set is over.
 - **Setlists** with positions, a cumulative start-time column, a warning on
   songs with nothing to read from, and a derived "Before you start" panel.
 - **Performance mode**: the chart full-screen, set position top and bottom, a
-  darker theme of its own for a dim stage, and keep-screen-awake.
+  darker theme of its own for a dim stage, and keep-screen-awake. For a whole
+  set, or for one song from its own page.
 - **Backup** is one `.zip` of the database and every attachment, exported
   wherever you keep things that matter and imported back onto the same phone
   or a new one.

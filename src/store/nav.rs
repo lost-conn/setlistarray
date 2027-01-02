@@ -4,6 +4,8 @@ use rinch::prelude::*;
 
 use crate::model::{AttachmentId, SetlistId, SongId};
 
+use super::Playing;
+
 /// Two bottom-nav tabs only. Settings is a gear in each tab's header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -78,12 +80,13 @@ pub enum Route {
     /// type.
     Search,
     /// Performance mode (`1o`, card F1) — the set being played, a song at a
-    /// time. Carries the setlist and not the song, because *which* song is
+    /// time, or one song played on its own from its detail screen. For a set it
+    /// carries the setlist and not the song, because *which* song is
     /// `PlaybackStore::index` and that has to survive being changed from
     /// inside the screen: F2's next/previous move through the set without
     /// leaving it, and a route carrying the song would make every step a
     /// navigation and every step a remount of the chart being read off.
-    Performance(SetlistId),
+    Performance(Playing),
     /// "Save this to…" — the screen a share lands on, and the reason
     /// `crate::share` exists. Android hands the app something out of another
     /// app's share sheet; this is where the user says which song it belongs to.
