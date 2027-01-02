@@ -8,7 +8,10 @@ use crate::model::{
     Attachment, AttachmentId, AttachmentKind, Confidence, Song, SongId, fmt_bytes, fmt_duration,
 };
 use crate::picker::Picked;
-use crate::store::{AttachmentsStore, NavStore, Route, SetlistsStore, SongsStore, SystemStore};
+use crate::store::{
+    AttachmentsStore, NavStore, PlaybackStore, Playing, Route, SetlistsStore, SettingsStore,
+    SongsStore, SystemStore,
+};
 use crate::theme::{SCREEN_PAD, T_BODY, T_CHART, T_DETAIL_TITLE, T_META, T_META_SMALL};
 use crate::ui::{AttachmentThumb, ConfidenceDots, IconButton, MetaChip, icon};
 
@@ -30,6 +33,8 @@ pub fn SongDetail(id: Option<SongId>) -> NodeHandle {
     let setlists = use_store::<SetlistsStore>();
     let attachments = use_store::<AttachmentsStore>();
     let system = use_store::<SystemStore>();
+    let playback = use_store::<PlaybackStore>();
+    let settings = use_store::<SettingsStore>();
     // How wide the window is, as a closure rather than a number, and card K53
     // is the whole reason for the parentheses. Every page width on this screen
     // is derived from this (see `card_page_width`), and until K53 it came from
@@ -499,6 +504,15 @@ pub fn SongDetail(id: Option<SongId>) -> NodeHandle {
                     "Add to setlist"
                 }
                 div {
+                    // Performance mode for this song and nothing around it. No
+                    // setlist is made to do it — see `Playing` — and the
+                    // keep-awake preference is read at the tap, as "Play set"
+                    // reads it.
+                    onclick: move || {
+                        let this = Playing::Song(id);
+                        playback.start(this, settings.keep_awake.get());
+                        nav.go(Route::Performance(this));
+                    },
                     style: "width: 52px; background: var(--sla-fill); border-radius: 14px; \
                             display: flex; align-items: center; justify-content: center; color: var(--sla-ink-2);",
                     {icon(__scope, TablerIcon::PlayerPlay, 19)}

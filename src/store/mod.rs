@@ -20,7 +20,7 @@ mod system;
 pub use attachments::AttachmentsStore;
 pub use library_view::{Density, Filters, Group, GroupBy, LibraryViewStore, SortDir, SortField};
 pub use nav::{BackPress, NavStore, Route, Sheet, Tab};
-pub use playback::PlaybackStore;
+pub use playback::{PlaybackStore, Playing};
 pub use settings::{AccentChoice, DefaultTuning, PerformanceTheme, SettingsStore, ThemeChoice};
 pub use setlists::SetlistsStore;
 pub use songs::{SongsStore, now_millis};

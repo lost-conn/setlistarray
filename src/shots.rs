@@ -62,7 +62,7 @@ use rinch::prelude::*;
 
 use crate::model::{SetlistId, SongId};
 use crate::store::{
-    AccentChoice, LibraryViewStore, NavStore, PlaybackStore, Route, SetlistsStore, SettingsStore,
+    AccentChoice, LibraryViewStore, NavStore, PlaybackStore, Playing, Route, SetlistsStore, SettingsStore,
     SongsStore, Tab, ThemeChoice,
 };
 
@@ -255,9 +255,9 @@ pub const SHOTS: &[Shot] = &[
         id: "performance",
         set_up: |stage| {
             let setlist = stage.setlist("Campfire set").ok_or("no setlist named Campfire set")?;
-            stage.playback.start(setlist, true);
+            stage.playback.start(Playing::Set(setlist), true);
             stage.playback.index.set(1);
-            stage.nav.go(Route::Performance(setlist));
+            stage.nav.go(Route::Performance(Playing::Set(setlist)));
             Ok(())
         },
     },

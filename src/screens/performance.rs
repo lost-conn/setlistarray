@@ -96,17 +96,31 @@
 //! version is that "draw a chart full-screen" is three attachment kinds, a
 //! framework workaround and four empty-state sentences, and having two copies
 //! of that would mean fixing the next fault in one of them.
+//!
+//! ## One song, with no set around it
+//!
+//! The play button on song detail opens this same screen over
+//! [`Playing::Song`], and the chart, the title, the theme and the keep-awake
+//! chip are exactly what a set gets. What goes is everything that says *where
+//! in the set you are*. A setlist of one, which is a real set, says `1 / 1`,
+//! `last song`, two dimmed chevrons, a full strip and a way into a list of one
+//! — and each of those is true of it, because the set is there and a song can
+//! be added to it. Here there is nothing to be one of: `last song` would be
+//! the last of what, and the `set` chip would open a set with no name. So they
+//! are absent rather than dimmed, which is not the argument `derive::steps`
+//! makes about a control that vanishes: that is a chevron that was there a
+//! song ago, and these never could have been.
 
 use rinch::prelude::*;
 use rinch_tabler_icons::TablerIcon;
 
 use crate::derive::{
-    Segment, performance_meta, playing_at, steps, strip_gap, strip_segments, up_next,
+    Segment, UpNext, performance_meta, playing_at, steps, strip_gap, strip_segments, up_next,
 };
 use crate::model::{AttachmentId, SetlistId, SongId};
 use crate::store::{
-    AttachmentsStore, NavStore, PlaybackStore, Route, SetlistsStore, SettingsStore, SongsStore,
-    SystemStore,
+    AttachmentsStore, NavStore, PlaybackStore, Playing, Route, SetlistsStore, SettingsStore,
+    SongsStore, SystemStore,
 };
 use crate::theme::{DARK_NEUTRALS, T_CHIP, T_META, T_META_SMALL, T_ROW_TITLE};
 use crate::ui::icon;
@@ -239,8 +253,11 @@ pub const EMPTY_SET: &str = "This set has no songs in it yet.";
 /// way out rather than a blank screen.
 pub const SET_GONE: &str = "This setlist is gone.";
 
+/// The same, for a song being played on its own. Song detail's own words.
+pub const SONG_GONE: &str = "This song is gone.";
+
 #[component]
-pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
+pub fn Performance(playing: Option<Playing>) -> NodeHandle {
     let nav = use_store::<NavStore>();
     let setlists = use_store::<SetlistsStore>();
     let songs = use_store::<SongsStore>();
@@ -251,16 +268,22 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
     let settings = use_store::<SettingsStore>();
     let system = use_store::<SystemStore>();
 
-    let id = setlist.unwrap_or_default();
+    // The `Option` is the props struct's and not a state: `crate::app` always
+    // has one to hand over, and no setlist is ever numbered 0.
+    let id = playing.unwrap_or(Playing::Set(0));
+    // Fixed for as long as this screen is up, so it can decide which elements
+    // exist at all rather than being asked again on every redraw.
+    let in_a_set = id.is_set();
 
     // Leaving. Both halves matter and in this order: `stop` clears the playing
     // set so that nothing downstream thinks a gig is still on, and the route
     // lands on the set's own detail screen rather than on `nav.back()`'s tab
     // root — you got here from that screen (or from the card for it on the
-    // Setlists tab), and it is where the rest of the set is.
+    // Setlists tab), and it is where the rest of the set is. A song played on
+    // its own goes back to that song's screen by the same argument.
     let close = move || {
         playback.stop();
-        nav.go(Route::SetlistDetail(id));
+        nav.go(id.home());
     };
 
     // The phone's Back key is this screen's ✕, handed `close` itself so that it
@@ -342,12 +365,16 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
     // it without leaving the route.
     //
     // A net, not the only answer, since card J7: `crate::app` carries an
-    // effect that leaves `Route::Performance` the moment `setlists.get(id)`
+    // effect that leaves `Route::Performance` the moment the record it names
     // starts coming back `None`, calling `PlaybackStore::stop` on the way out
-    // exactly as `close` below does — so this sentence is what a frame in
+    // exactly as `close` above does — so this sentence is what a frame in
     // between looks like, not where the set-deleted-mid-gig story ends.
-    if setlists.get(id).is_none() {
-        return stranded(__scope, SET_GONE, close);
+    let gone = match id {
+        Playing::Set(set) => setlists.get(set).is_none().then_some(SET_GONE),
+        Playing::Song(song) => songs.get(song).is_none().then_some(SONG_GONE),
+    };
+    if let Some(sentence) = gone {
+        return stranded(__scope, sentence, close);
     }
 
     rsx! {
@@ -547,22 +574,26 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
                 // (`app/event_dispatch.rs`, and its own comment says the fallback
                 // is there for absolutely-positioned overlays exactly like this
                 // one); the geometric pass finds the chart's box under the glyph.
-                div {
-                    style: "position: absolute; left: 0; top: 0; right: 0; bottom: 0; \
-                            z-index: 10; pointer-events: none; display: flex; \
-                            align-items: center; justify-content: space-between;",
-                    {chevron(
-                        __scope,
-                        TablerIcon::ChevronLeft,
-                        move || step_state().back,
-                        move || step(false),
-                    )}
-                    {chevron(
-                        __scope,
-                        TablerIcon::ChevronRight,
-                        move || step_state().forward,
-                        move || step(true),
-                    )}
+                //
+                // No layer at all for a song on its own: see the header.
+                if in_a_set {
+                    div {
+                        style: "position: absolute; left: 0; top: 0; right: 0; bottom: 0; \
+                                z-index: 10; pointer-events: none; display: flex; \
+                                align-items: center; justify-content: space-between;",
+                        {chevron(
+                            __scope,
+                            TablerIcon::ChevronLeft,
+                            move || step_state().back,
+                            move || step(false),
+                        )}
+                        {chevron(
+                            __scope,
+                            TablerIcon::ChevronRight,
+                            move || step_state().forward,
+                            move || step(true),
+                        )}
+                    }
                 }
             }
 
@@ -604,7 +635,7 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
                     div {
                         style: "flex: 1; min-width: 0; display: flex; \
                                 align-items: baseline; gap: 6px; overflow: hidden;",
-                        for up in up_next(playback.index.get(), &ordered(setlists, songs, id)) {
+                        for up in coming_up(setlists, songs, playback, id) {
                             // Nought-or-one, and the whole line is one item, so
                             // that "up next Blackbird" and "last song" cannot be
                             // half-drawn between them — see `derive::up_next`
@@ -648,13 +679,19 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
                     // rather than letting it work out which gig is on: the sheet
                     // is mounted out in `crate::app` and this screen is the only
                     // thing that knows the answer for certain.
-                    {bar_chip(
-                        __scope,
-                        TablerIcon::List,
-                        "set",
-                        || false,
-                        move || nav.running_order_for.set(Some(id)),
-                    )}
+                    for set in set_of(id) {
+                        div {
+                            key: {set},
+                            style: "flex-shrink: 0;",
+                            {bar_chip(
+                                __scope,
+                                TablerIcon::List,
+                                "set",
+                                || false,
+                                move || nav.running_order_for.set(Some(set)),
+                            )}
+                        }
+                    }
                 }
 
                 // ── The progress strip ────────────────────────────────────
@@ -687,7 +724,7 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
                         strip_gap(playable()),
                     )},
                     for (position, segment) in
-                        strip_segments(playback.index.get(), playable()).into_iter().enumerate()
+                        strip(setlists, songs, playback, id).into_iter().enumerate()
                     {
                         div {
                             key: {position},
@@ -729,7 +766,7 @@ pub fn Performance(setlist: Option<SetlistId>) -> NodeHandle {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Now {
     song: SongId,
-    /// `2 / 5`.
+    /// `2 / 5`, or empty for a song played on its own: see the header.
     position: String,
     title: String,
     /// `G · capo 2 · 96 bpm`, or empty when the song carries none of the three.
@@ -756,12 +793,20 @@ struct Now {
 /// a second resolution of the same set. The sheet draws a numbered list, the
 /// strip draws a segment per entry and the counter says `2 / 4`; all three are
 /// the same list or none of them mean anything.
+///
+/// A song played on its own is a list of that song, read from the library
+/// every time like the rest, so everything below this line needs no second
+/// path for it.
 pub(super) fn ordered(
     setlists: SetlistsStore,
     songs: SongsStore,
-    id: SetlistId,
+    id: Playing,
 ) -> Vec<crate::model::Song> {
-    let Some(setlist) = setlists.get(id) else {
+    let set = match id {
+        Playing::Song(song) => return songs.get(song).into_iter().collect(),
+        Playing::Set(set) => set,
+    };
+    let Some(setlist) = setlists.get(set) else {
         return Vec::new();
     };
     setlist
@@ -783,14 +828,14 @@ fn current(
     setlists: SetlistsStore,
     songs: SongsStore,
     playback: PlaybackStore,
-    id: SetlistId,
+    id: Playing,
 ) -> Option<Now> {
     let ordered = ordered(setlists, songs, id);
     let (index, position) = playing_at(playback.index.get(), ordered.len())?;
     let song = &ordered[index];
     Some(Now {
         song: song.id,
-        position,
+        position: if id.is_set() { position } else { String::new() },
         title: song.title.clone(),
         meta: performance_meta(song),
         chart: song.primary(),
@@ -804,13 +849,50 @@ fn meta_line(
     setlists: SetlistsStore,
     songs: SongsStore,
     playback: PlaybackStore,
-    id: SetlistId,
+    id: Playing,
 ) -> Vec<String> {
     current(setlists, songs, playback, id)
         .map(|now| now.meta)
         .filter(|meta| !meta.is_empty())
         .into_iter()
         .collect()
+}
+
+/// The bottom bar's `up next`, which only a set has: a song on its own is not
+/// the last of anything, and `last song` would have somebody looking for the
+/// ones before it.
+fn coming_up(
+    setlists: SetlistsStore,
+    songs: SongsStore,
+    playback: PlaybackStore,
+    id: Playing,
+) -> Option<UpNext> {
+    if !id.is_set() {
+        return None;
+    }
+    up_next(playback.index.get(), &ordered(setlists, songs, id))
+}
+
+/// The progress strip's segments, and none for a song on its own, which has no
+/// progress to show through anything.
+fn strip(
+    setlists: SetlistsStore,
+    songs: SongsStore,
+    playback: PlaybackStore,
+    id: Playing,
+) -> Vec<Segment> {
+    if !id.is_set() {
+        return Vec::new();
+    }
+    strip_segments(playback.index.get(), ordered(setlists, songs, id).len())
+}
+
+/// The set the running order would list, nought-or-one.
+fn set_of(id: Playing) -> Option<SetlistId> {
+    match id {
+        Playing::Set(set) => Some(set),
+        Playing::Song(_) => None,
+    }
 }
 
 /// The sentence to draw instead of a chart, when the song has none.
@@ -831,11 +913,13 @@ fn empty_note(
     setlists: SetlistsStore,
     songs: SongsStore,
     playback: PlaybackStore,
-    id: SetlistId,
+    id: Playing,
 ) -> Vec<&'static str> {
-    match current(setlists, songs, playback, id) {
-        Some(_) => Vec::new(),
-        None => vec![EMPTY_SET],
+    match (current(setlists, songs, playback, id), id) {
+        (Some(_), _) => Vec::new(),
+        (None, Playing::Set(_)) => vec![EMPTY_SET],
+        // The frame between the song being deleted and `crate::app` leaving.
+        (None, Playing::Song(_)) => vec![SONG_GONE],
     }
 }
 
@@ -976,7 +1060,7 @@ pub(super) fn realise_chart(
     songs: SongsStore,
     attachments: AttachmentsStore,
     playback: PlaybackStore,
-    id: SetlistId,
+    id: Playing,
 ) {
     if let Some(chart) = current(setlists, songs, playback, id).and_then(|now| now.chart)
         && let Some(directory) = attachments.directory(chart)
@@ -1035,14 +1119,13 @@ fn stranded(scope: &mut RenderScope, sentence: &'static str, close: impl Fn() + 
 mod tests {
     use super::*;
 
-    use crate::derive::{Segment, UpNext, strip_segments, up_next};
     use crate::model::Song;
 
     /// A set of three songs, one of which has since been deleted out of the
     /// library. This is not a contrived state: the song overflow menu's Delete
     /// is two taps from a setlist and nothing stops it being used while a gig
     /// is on — card J5 is the schema's promise that the *set* survives it.
-    fn a_set_missing_its_middle_song() -> (SetlistsStore, SongsStore, SetlistId) {
+    fn a_set_missing_its_middle_song() -> (SetlistsStore, SongsStore, Playing) {
         let songs = SongsStore::new(vec![
             Song::new(1, "Carolina", "M. Ward"),
             Song::new(3, "Blackbird", "The Beatles"),
@@ -1053,7 +1136,7 @@ mod tests {
         // Song 2 was deleted from the library; the set still holds its id.
         setlists.add_song(id, 2);
         setlists.add_song(id, 3);
-        (setlists, songs, id)
+        (setlists, songs, Playing::Set(id))
     }
 
     /// The one definition of "how long is this set" the screen has, and the
@@ -1106,9 +1189,69 @@ mod tests {
         setlists.add_song(id, 1);
         setlists.add_song(id, 2);
 
-        let set = ordered(setlists, songs, id);
+        let set = ordered(setlists, songs, Playing::Set(id));
         assert!(set.is_empty());
         assert_eq!(up_next(0, &set), None);
         assert!(strip_segments(0, set.len()).is_empty());
+    }
+
+    /// The song on the stand is the whole of what is on it, and the library is
+    /// no fuller for its having been played: a setlist of one made for the
+    /// occasion would have shown up in this store, and from there in the
+    /// database, the Setlists tab, search and every backup.
+    #[test]
+    fn a_song_on_its_own_is_played_without_a_setlist() {
+        let (setlists, songs, _) = a_set_missing_its_middle_song();
+        let before = setlists.setlists.get();
+        let playback = PlaybackStore::new();
+        let id = Playing::Song(3);
+        playback.start(id, true);
+
+        let now = current(setlists, songs, playback, id).unwrap();
+        assert_eq!((now.song, now.title.as_str()), (3, "Blackbird"));
+        assert_eq!(setlists.setlists.get(), before);
+        playback.stop();
+        assert_eq!(setlists.setlists.get(), before);
+        // Nor is it written down as played, which is true of a set as well.
+        assert_eq!(songs.get(3).unwrap().last_played, None);
+    }
+
+    /// Nothing about a place in a set, where there is no set. Against a real
+    /// setlist of one, which keeps every bit of it, so that this cannot pass by
+    /// the screen having lost them for everybody.
+    #[test]
+    fn a_song_on_its_own_says_nothing_about_position_and_a_set_of_one_does() {
+        let songs = SongsStore::new(vec![Song::new(1, "Carolina", "M. Ward")]);
+        let setlists = SetlistsStore::new(Vec::new());
+        let set = setlists.add("Encore");
+        setlists.add_song(set, 1);
+        let playback = PlaybackStore::new();
+
+        let alone = Playing::Song(1);
+        assert_eq!(current(setlists, songs, playback, alone).unwrap().position, "");
+        assert_eq!(coming_up(setlists, songs, playback, alone), None);
+        assert!(strip(setlists, songs, playback, alone).is_empty());
+        assert_eq!(set_of(alone), None);
+
+        let encore = Playing::Set(set);
+        assert_eq!(current(setlists, songs, playback, encore).unwrap().position, "1 / 1");
+        assert_eq!(coming_up(setlists, songs, playback, encore), Some(UpNext::Last));
+        assert_eq!(strip(setlists, songs, playback, encore), [Segment::Current]);
+        assert_eq!(set_of(encore), Some(set));
+    }
+
+    /// A song with no chart is played as it is from a set: its title, and the
+    /// sentence. One that has been deleted is not "a set with no songs in it".
+    #[test]
+    fn a_song_on_its_own_has_words_for_no_chart_and_for_no_song() {
+        let songs = SongsStore::new(vec![Song::new(1, "Carolina", "M. Ward")]);
+        let setlists = SetlistsStore::new(Vec::new());
+        let playback = PlaybackStore::new();
+
+        let now = current(setlists, songs, playback, Playing::Song(1)).unwrap();
+        assert_eq!(absent(&now), [NO_CHART]);
+        assert!(empty_note(setlists, songs, playback, Playing::Song(1)).is_empty());
+
+        assert_eq!(empty_note(setlists, songs, playback, Playing::Song(9)), [SONG_GONE]);
     }
 }
